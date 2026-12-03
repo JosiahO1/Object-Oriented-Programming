@@ -5,15 +5,21 @@ const KITCHEN_OBJECTS = [
 ];
 
 const KITCHEN_ANCHORS = {
-  customer: [0.85, 3.43, -2.78],
-  noodle: [-3.65, 1.35, 1.77],
-  broth: [-1.23, 1.35, 1.77],
-  pork: [1.15, 1.35, 1.77],
-  onion: [3.57, 1.35, 1.77],
-  noodleTray: [-2.71, 1.27, 3.42],
-  sesame: [3.42, 1.27, 3.42],
-  bowl: [0.57, 1.27, 3.42],
+  customer: [0.85, 3.10, -2.78],
+  noodle: [-3.77, 1.29, 1.91],
+  broth: [-1.55, 1.24, 2.00],
+  pork: [1.97, 1.33, 1.89],
+  onion: [4.11, 1.29, 1.96],
+  noodleTray: [-2.71, 1.21, 3.46],
+  sesame: [3.51, 1.22, 3.46],
+  bowl: [0.57, .98, 3.96],
+  noodleSteam: [-3.65, 2.12, 1.20],
+  porkSteam: [1.42, 1.73, 1.15],
 };
+
+const LANDING_INGREDIENTS = ["broth", "noodles", "pork", "onion", "sesame"];
+const LANDING_MS = 340;
+const VERTEX_SIZE = 9;
 
 const subtract = (a, b) => a.map((value, index) => value - b[index]);
 const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
@@ -23,26 +29,62 @@ const unit = (vector) => {
   return length === 0 ? vector : vector.map((value) => value / length);
 };
 
-const cameraTarget = [-0.08, 1.37, -0.14];
-const cameraBack = unit([0.34, 0.65, 0.93]);
+const cameraTarget = [0.05, 1.68, 0.55];
+const cameraBack = unit([0.24, 0.69, 0.93]);
 const cameraRight = unit(cross([0, 1, 0], cameraBack));
 const cameraUp = cross(cameraBack, cameraRight);
-const keyLight = unit([-0.5, 1, 0.55]);
+const keyLight = unit([-0.72, 1, 0.69]);
+const lanternPositions = [[-2.78, 3.21, -3.78], [3.22, 3.21, -3.78]];
 
 class KitchenMesh {
   constructor() {
     this.vertices = [];
+    this.ingredient = 0;
   }
 
   surface(points, paint, object = "") {
     const normal = unit(cross(subtract(points[1], points[0]), subtract(points[2], points[0])));
-    const light = .63 + .37 * Math.max(0, dot(normal, keyLight));
-    const color = [16, 8, 0].map((shift) => ((paint >> shift) & 255) * light / 255);
+    const center = [0, 1, 2].map((axis) =>
+      points.reduce((sum, point) => sum + point[axis], 0) / points.length
+    );
+    const diffuse = Math.max(0, dot(normal, keyLight));
+    let lanternLight = 0;
+    for (const lantern of lanternPositions) {
+      const offset = subtract(lantern, center);
+      const facing = Math.max(0, dot(normal, unit(offset)));
+      lanternLight += .27 * facing / (2.6 + dot(offset, offset));
+    }
+    const lighting = [
+      .76 + .23 * diffuse + lanternLight,
+      .79 + .20 * diffuse + .92 * lanternLight,
+      .81 + .17 * diffuse + .79 * lanternLight,
+    ];
+    const color = [16, 8, 0].map((shift, channel) =>
+      Math.min(1, ((paint >> shift) & 255) * lighting[channel] / 255)
+    );
     const id = KITCHEN_OBJECTS.indexOf(object) + 1;
 
     for (let index = 1; index < points.length - 1; index++) {
       for (const point of [points[0], points[index], points[index + 1]]) {
-        this.vertices.push(...point, ...color, id);
+        this.vertices.push(...point, ...color, id, 1, this.ingredient);
+      }
+    }
+  }
+
+  shadow(x, y, z, width, depth, strength = .22) {
+    const rings = [[0, strength], [.48, strength * .82], [.75, strength * .34], [1, 0]];
+    const sides = 32;
+    const vertex = ([radius, opacity], side) => {
+      const angle = side * Math.PI * 2 / sides;
+      return [x + Math.cos(angle) * width * radius, y, z + Math.sin(angle) * depth * radius,
+        .20, .32, .30, 0, opacity, 0];
+    };
+    for (let index = 1; index < rings.length; index++) {
+      for (let side = 0; side < sides; side++) {
+        const inner = rings[index - 1], outer = rings[index];
+        const a = vertex(inner, side), b = vertex(inner, side + 1);
+        const c = vertex(outer, side), d = vertex(outer, side + 1);
+        this.vertices.push(...a, ...c, ...d, ...a, ...d, ...b);
       }
     }
   }
@@ -116,77 +158,123 @@ class KitchenMesh {
   }
 }
 
+function addWoodTop(mesh, x, y, z, width, depth) {
+  const boards = [0xf3d9a8, 0xeccb99, 0xefd3a1, 0xf8e0b3, 0xedce9f];
+  const spacing = depth / boards.length;
+  for (const [index, color] of boards.entries()) {
+    const boardZ = z + (index - 2) * spacing;
+    mesh.box(x, y, boardZ, width, .026, spacing - .012, color);
+    for (let grain = 0; grain < 3; grain++) {
+      const offset = (grain - 1) * .24 + Math.cos(index * 1.7 + grain) * .06;
+      const length = width * (.16 + .065 * ((index + grain) % 3));
+      mesh.box(x + offset * width, y + .014, boardZ + (grain - 1) * spacing * .23,
+        length, .003, .014, grain === 1 ? 0xdfbc87 : 0xd5af7d);
+    }
+  }
+}
+
+function buildBacksplash(mesh) {
+  const spacing = .61;
+  const span = spacing * 19;
+  const paints = [0xfff3db, 0xe9e5d3, 0xf9eed9, 0xfff8e6];
+  mesh.box(0, 1.85, -4.47, 11.63, 1.30, .055, 0xb3beb2);
+  for (let row = 0; row < 4; row++) {
+    const stagger = row % 2 / 2;
+    for (let column = 0; column < (stagger ? 20 : 19); column++) {
+      const left = Math.max(0, (column - stagger) * spacing);
+      const right = Math.min(span, (column + 1 - stagger) * spacing);
+      const x = (left + right - span) / 2;
+      const y = 1.37 + row * .32;
+      const width = right - left - .024;
+      mesh.box(x, y, -4.438, width, .292, .043, paints[(column * 7 + row * 5) % paints.length]);
+      mesh.box(x, y + .12, -4.415, width - .035, .021, .009, 0xfffaeb);
+    }
+  }
+  mesh.box(0, 2.53, -4.414, 11.69, .069, .095, 0x64a69b);
+}
+
 function buildRoom(mesh) {
   const box = mesh.box.bind(mesh);
   const cylinder = mesh.cylinder.bind(mesh);
-  box(0, -.22, -.27, 11.8, .44, 9.05, 0x482e28);
+  box(0, -.22, -.27, 11.8, .44, 9.05, 0x8bb9ac);
   for (let row = 0; row < 9; row++) {
     for (let col = 0; col < 12; col++) {
-      const paint = (row + col) % 2 === 0 ? 0xe1b083 : 0xa66f58;
+      const paint = (row + col) % 2 === 0 ? 0xfcf1dd : 0xcce6da;
       box((col - 5.5) * .97, .008, row - 4.25, .95, .024, .98, paint);
     }
   }
 
-  box(0, 1.86, -4.62, 11.75, 3.76, .25, 0xdba57b);
-  box(0, .62, -4.47, 11.59, 1.25, .11, 0x804037);
-  box(0, 1.28, -4.41, 11.69, .12, .12, 0xd38659);
-  box(0, 3.69, -4.43, 11.77, .21, .24, 0x643329);
-  box(-5.75, 1.57, -3.06, .24, 3.15, 2.96, 0xb56d56);
-  box(-5.60, .57, -3.04, .08, 1.14, 2.94, 0x79382f);
+  mesh.shadow(.42, .025, -1.85, 4.1, 1.45, .26);
+  mesh.shadow(.12, .027, 2.25, 5.65, 1.98, .28);
+
+  box(0, 1.86, -4.62, 11.75, 3.76, .25, 0xf7f1dd);
+  box(0, .62, -4.47, 11.59, 1.25, .11, 0x3f9b90);
+  box(0, 1.28, -4.41, 11.69, .12, .12, 0xb7dfca);
+  box(0, 3.69, -4.43, 11.77, .21, .24, 0x468d84);
+  box(-5.75, 1.57, -3.06, .24, 3.15, 2.96, 0xf5e3c9);
+  box(-5.60, .57, -3.04, .08, 1.14, 2.94, 0x5aa99b);
+  buildBacksplash(mesh);
   for (const x of [-5.64, -2.12, 2.70, 5.72]) {
-    box(x, 1.88, -4.39, .16, 3.57, .16, 0x793c31);
+    box(x, 1.88, -4.39, .16, 3.57, .16, 0x94c4b1);
   }
 
   // Shelves and dishes behind the customer.
   for (const y of [1.76, 2.54]) {
-    box(-3.84, y, -4.12, 2.63, .13, .58, 0x804637);
+    box(-3.84, y, -4.12, 2.63, .13, .58, 0xc78d6c);
     for (let index = 0; index < 4; index++) {
       const x = -4.79 + index * .62;
-      const color = [0xe9bd91, 0xb75746, 0xe5c9a0, 0x749278][index];
+      const color = [0xf2d080, 0xe86b56, 0xfff8df, 0x55a696][index];
       cylinder(x, y + .17, -4.05, .19, .20, color, "", 16);
-      cylinder(x, y + .29, -4.05, .2, .04, 0xecd0a2, "", 16);
+      cylinder(x, y + .29, -4.05, .2, .04, 0xfff4d9, "", 16);
     }
   }
-  box(4.19, 2.26, -4.42, 2.17, 1.47, .10, 0x783a30);
+  box(4.19, 2.26, -4.42, 2.17, 1.47, .10, 0x478c82);
   for (let index = 0; index < 3; index++) {
     const x = 3.55 + index * .64;
-    box(x, 2.28, -4.35, .48, 1.20, .05, 0xf0c38e);
+    box(x, 2.28, -4.35, .48, 1.20, .05, 0xfff1cb);
     for (const offset of [.30, 0, -.29]) {
-      box(x, 2.26 + offset, -4.31, .26, .039, .025, 0xa95c4a);
+      box(x, 2.26 + offset, -4.31, .26, .039, .025, 0xc65f51);
     }
   }
 
   // Hanging cloth and lanterns use the same world depth as the walls.
-  box(.16, 3.22, -4.32, 3.91, .07, .10, 0x5d352a);
+  box(.16, 3.22, -4.32, 3.91, .07, .10, 0x286e66);
   for (let index = 0; index < 4; index++) {
     const x = -1.29 + index * .96;
-    box(x, 2.81, -4.31, .9, .75, .08, 0xa7493d);
-    box(x, 2.46, -4.25, .9, .07, .035, 0xe5a677);
+    box(x, 2.81, -4.31, .9, .75, .08, 0xd64f45);
+    box(x, 2.46, -4.25, .9, .07, .035, 0xf9ddae);
   }
-  for (const x of [-2.78, 3.22]) {
-    cylinder(x, 3.49, -3.85, .037, .37, 0x56352b);
-    mesh.ellipsoid(x, 3.21, -3.85, .25, .29, .25, 0xfec580);
-    for (const y of [3.02, 3.39]) cylinder(x, y, -3.85, .19, .05, 0xb4674d, "", 16);
+  // A cream stripe on each curtain panel catches the daylight.
+  for (let index = 0; index < 4; index++) {
+    box(-1.29 + index * .96, 2.56, -4.256, .90, .045, .026, 0xffe8bd);
+  }
+  for (const [x, y, z] of lanternPositions) {
+    cylinder(x, y + .28, z, .032, .37, 0x347c72);
+    mesh.ellipsoid(x, y, z, .27, .28, .27, 0xfff3cc);
+    for (const offset of [-.19, .18]) cylinder(x, y + offset, z, .215, .038, 0xe88a69, "", 20);
+    cylinder(x, y, z, .272, .018, 0xf5c27e, "", 24);
   }
 
   // Customer counter and the kitchen island.
-  box(.45, .54, -1.92, 6.9, 1.01, .99, 0x9e5041);
-  box(.45, 1.10, -1.92, 7.12, .20, 1.19, 0xe7aa77);
-  box(.45, .76, -1.40, 6.68, .06, .06, 0xc77a57);
-  box(0, .55, 2.13, 9.97, 1.01, 2.88, 0x9c493b);
-  box(0, .16, 2.17, 10.14, .17, 2.90, 0x63362b);
-  box(0, 1.09, 2.12, 10.24, .26, 3.14, 0xe4a778);
-  box(0, 1.225, 2.12, 10.20, .02, 3.10, 0xf0bc8b);
+  box(.45, .54, -1.92, 6.9, 1.01, .99, 0x5ea89b);
+  box(.45, 1.10, -1.92, 7.12, .20, 1.19, 0xe9c495);
+  addWoodTop(mesh, .45, 1.198, -1.92, 7.10, 1.17);
+  box(.45, .76, -1.40, 6.68, .06, .06, 0xacd6bb);
+  box(0, .55, 2.13, 9.97, 1.01, 2.88, 0x4c9f93);
+  box(0, .16, 2.17, 10.14, .17, 2.90, 0x407f78);
+  box(0, 1.09, 2.12, 10.24, .26, 3.14, 0xe8c392);
+  addWoodTop(mesh, 0, 1.225, 2.12, 10.20, 3.10);
+  box(0, 1.175, 3.694, 10.18, .023, .023, 0xfff0c8);
   for (let index = 0; index < 5; index++) {
     const x = (index - 2) * 1.92;
-    box(x, .62, 3.58, 1.72, .49, .07, 0xb96148);
-    box(x, .81, 3.63, .36, .053, .047, 0xe7a777);
+    box(x, .62, 3.58, 1.72, .49, .07, 0x79b7a7);
+    box(x, .81, 3.63, .36, .053, .047, 0xf8dba9);
   }
-  for (const x of [-4.92, 4.92]) box(x, .56, 3.60, .10, .74, .07, 0x713729);
+  for (const x of [-4.92, 4.92]) box(x, .56, 3.60, .10, .74, .07, 0x4b9088);
   for (const x of [-4.26, 4.56]) {
-    cylinder(x, .44, -1.95, .39, .16, 0xb3634d);
-    cylinder(x, .22, -1.95, .12, .39, 0x6b3d32);
-    cylinder(x, .06, -1.95, .34, .09, 0x8b5446);
+    cylinder(x, .44, -1.95, .39, .16, 0xe96d5e);
+    cylinder(x, .22, -1.95, .12, .39, 0x519b8e);
+    cylinder(x, .06, -1.95, .34, .09, 0xd77865);
   }
 }
 
@@ -216,23 +304,35 @@ function buildCustomer(mesh, state) {
 
 function addNoodles(mesh, x, y, z, id, scale = 1, color = 0xffd16f) {
   for (let row = 0; row < 5; row++) {
+    const shade = row % 2 === 0 ? color : color - 0x143900;
     for (let step = 0; step < 8; step++) {
       const vertex = (index) => [
         x + (index - 4) * .08 * scale,
         y + Math.cos(index * 1.6 + row) * .025 * scale,
         z + ((row - 2) * .094 + Math.sin(index * 1.7 + row) * .038) * scale,
       ];
-      mesh.rod(vertex(step), vertex(step + 1), .031 * scale, color, id);
+      mesh.rod(vertex(step), vertex(step + 1), .036 * scale, shade, id);
     }
   }
 }
 
 function addPork(mesh, x, y, z, id, scale, cooked) {
   for (const side of [-1, 1]) {
-    mesh.cylinder(x + side * .19 * scale, y, z + side * .13 * scale, .20 * scale, .09 * scale,
-      cooked ? 0x995939 : 0xb95e59, id, 16, .68);
-    mesh.cylinder(x + side * .19 * scale, y + .047 * scale, z + side * .13 * scale, .156 * scale, .014 * scale,
-      cooked ? 0xd49063 : 0xe99985, id, 16, .66);
+    const sliceX = x + side * .18 * scale;
+    const sliceZ = z + side * .17 * scale;
+    mesh.cylinder(sliceX, y, sliceZ, .221 * scale, .076 * scale,
+      cooked ? 0x8e492c : 0xb95e59, id, 20, .72);
+    mesh.cylinder(sliceX, y + .041 * scale, sliceZ, .184 * scale, .014 * scale,
+      cooked ? 0xf2c198 : 0xf0b5a4, id, 20, .68);
+    mesh.cylinder(sliceX - .022 * scale, y + .05 * scale, sliceZ + .014 * scale, .135 * scale, .012 * scale,
+      cooked ? 0xc57550 : 0xdc8579, id, 20, .62);
+    if (cooked) {
+      for (const offset of [-.043, .035]) {
+        const lineZ = sliceZ + offset * scale;
+        mesh.rod([sliceX - .095 * scale, y + .055 * scale, lineZ],
+          [sliceX + .045 * scale, y + .055 * scale, lineZ + .044 * scale], .012 * scale, 0x82422c, id);
+      }
+    }
   }
 }
 
@@ -249,85 +349,148 @@ function addOnion(mesh, x, y, z, id, chops, scale = 1) {
     const radius = Math.sqrt(index) * .084 * scale;
     const pieceX = x + (chops < 3 ? .29 : 0) + Math.cos(angle) * radius;
     const pieceZ = z + Math.sin(angle) * radius;
-    mesh.cylinder(pieceX, y, pieceZ, .055 * scale, .059 * scale,
-      index % 2 ? 0x88ac4e : 0x47794b, id, 9, .78);
-    mesh.cylinder(pieceX, y + .03 * scale, pieceZ, .022 * scale, .01 * scale, 0xc8ca79, id, 9, .78);
+    const bottom = y - .024 * scale;
+    const top = y + .037 * scale;
+    mesh.lathe(pieceX, pieceZ, [[.028 * scale, bottom], [.060 * scale, bottom],
+      [.063 * scale, top], [.030 * scale, top], [.028 * scale, bottom]],
+      index % 2 ? 0x9bc858 : 0x478148, id, 10, .79);
   }
 }
 
 function buildStations(mesh, state) {
-  const stove = (x, id) => {
-    mesh.box(x, 1.30, 1.23, 1.85, .14, 1.08, 0x67413a, id);
-    mesh.box(x, 1.38, 1.20, 1.67, .08, .90, 0x82746b, id);
-    mesh.box(x, 1.32, 1.78, .25, .065, .06, 0xce7960, id);
+  const stove = (x, id, cooking = false) => {
+    mesh.shadow(x + .12, 1.246, 1.30, 1.14, .74);
+    mesh.box(x, 1.31, 1.23, 1.85, .16, 1.09, 0x425c59, id);
+    mesh.box(x, 1.40, 1.20, 1.67, .065, .90, 0x7c9791, id);
+    mesh.box(x, 1.36, 1.78, 1.59, .025, .035, 0xc2d2c5, id);
+    mesh.box(x + .57, 1.311, 1.80, .21, .064, .055, 0x304f4b, id);
+    mesh.box(x - .53, 1.315, 1.802, .102, .055, .035, cooking ? 0xff9853 : 0x8ba39b, id);
   };
 
-  stove(-3.65, "noodle");
-  mesh.cylinder(-3.65, 1.44, 1.20, .61, .10, state.noodleCooking ? 0xdd6641 : 0x4d403a, "noodle");
+  stove(-3.65, "noodle", state.noodleCooking);
+  mesh.cylinder(-3.65, 1.465, 1.20, .63, .09, 0x395552, "noodle");
+  mesh.cylinder(-3.65, 1.506, 1.20, .572, .018, state.noodleCooking ? 0xff9a52 : 0x65837c, "noodle");
   mesh.lathe(-3.65, 1.20, [[.47, 1.47], [.52, 1.55], [.55, 2.00], [.59, 2.02],
-    [.59, 2.08], [.52, 2.08], [.49, 1.59], [0, 1.59]], 0x69938d, "noodle");
-  mesh.cylinder(-3.65, 1.924, 1.20, .51, .036, 0x759f97, "noodle");
-  mesh.box(-4.26, 1.93, 1.20, .34, .09, .23, 0x543b34, "noodle");
-  mesh.box(-3.04, 1.93, 1.20, .34, .09, .23, 0x543b34, "noodle");
-  if (state.noodleCooking) addNoodles(mesh, -3.65, 1.978, 1.20, "noodle", .95);
+    [.59, 2.08], [.52, 2.08], [.49, 1.59], [0, 1.59]], 0x35a999, "noodle");
+  mesh.lathe(-3.65, 1.20, [[.586, 2.046], [.593, 2.082], [.521, 2.084]], 0xc0ebd4, "noodle");
+  mesh.cylinder(-3.65, 1.924, 1.20, .51, .036, 0x80c7b7, "noodle");
+  mesh.box(-4.26, 1.93, 1.20, .34, .09, .23, 0x345b56, "noodle");
+  mesh.box(-3.04, 1.93, 1.20, .34, .09, .23, 0x345b56, "noodle");
+  if (state.noodleCooking) {
+    addNoodles(mesh, -3.65, 1.978, 1.20, "noodle", .95);
+    for (const [x, z, size] of [[-.29, .15, .062], [.14, -.22, .076], [.29, .10, .049]]) {
+      mesh.ellipsoid(-3.65 + x, 1.984 + size * .3, 1.20 + z, size, size * .58, size,
+        0xb6d1b6, "noodle");
+    }
+  }
 
   stove(-1.23, "broth");
   mesh.lathe(-1.23, 1.20, [[.41, 1.44], [.52, 1.55], [.50, 1.89], [.54, 1.96],
-    [.47, 1.985], [.43, 1.60], [0, 1.60]], 0xae5446, "broth");
+    [.47, 1.985], [.43, 1.60], [0, 1.60]], 0xdb6655, "broth");
   mesh.cylinder(-1.23, 1.91, 1.20, .455, .036, state.brothSelected ? 0xe8ad59 : 0xbd884f, "broth");
   mesh.rod([-1.30, 1.96, 1.26], [-.845, 2.29, .90], .046, 0xe1c7a2, "broth");
   mesh.ellipsoid(-1.32, 1.954, 1.27, .13, .062, .10, 0xe1c7a2, "broth");
 
-  stove(1.15, "pork");
-  mesh.box(1.15, 1.49, 1.19, 1.47, .16, .83, 0x503c37, "pork");
+  stove(1.15, "pork", state.pork === "cooking");
+  mesh.box(1.15, 1.49, 1.19, 1.47, .16, .83, 0x3c5b55, "pork");
   for (let index = 0; index < 6; index++) {
     mesh.box(1.15, 1.59, .87 + index * .123, 1.39, .047, .065,
-      state.pork === "cooking" ? 0xba7158 : 0x998374, "pork");
+      state.pork === "cooking" ? 0xba7158 : 0x89aaa0, "pork");
   }
   const porkReady = state.pork === "ready" || state.pork === "plated";
   if (state.pork !== "plated") addPork(mesh, 1.15, 1.68, 1.17, "pork", 1.12, porkReady);
 
-  mesh.box(3.57, 1.31, 1.21, 1.75, .145, 1.03, 0x9b6144, "onion");
-  mesh.box(3.57, 1.391, 1.21, 1.58, .03, .89, 0xe3aa69, "onion");
+  mesh.shadow(3.67, 1.246, 1.28, 1.13, .74);
+  mesh.box(3.57, 1.31, 1.21, 1.75, .145, 1.03, 0xb9845e, "onion");
+  mesh.box(3.57, 1.391, 1.21, 1.62, .03, .93, 0xf0cc91, "onion");
+  for (const z of [.81, 1.61]) mesh.box(3.57, 1.408, z, 1.45, .008, .028, 0xca9f6c, "onion");
+  for (const x of [2.86, 4.28]) mesh.box(x, 1.408, 1.21, .028, .008, .80, 0xca9f6c, "onion");
   if (!state.onionPlated) addOnion(mesh, 3.48, 1.45, 1.33, "onion", state.chops);
-  mesh.box(3.71, 1.47, .93, .48, .10, .085, 0xd2c9b5, "onion");
-  mesh.box(4.07, 1.47, .93, .25, .087, .078, 0x58382d, "onion");
+  mesh.box(3.71, 1.47, .93, .48, .11, .15, 0xc5d5cd, "onion");
+  mesh.box(4.07, 1.47, .93, .25, .087, .093, 0x58382d, "onion");
 
-  mesh.box(-2.71, 1.275, 2.77, 1.43, .075, .79, 0xb06b55, "noodleTray");
-  mesh.box(-2.71, 1.319, 2.77, 1.26, .018, .64, 0xd4a788, "noodleTray");
+  mesh.shadow(-2.63, 1.246, 2.81, .87, .54);
+  mesh.box(-2.71, 1.275, 2.77, 1.43, .075, .79, 0xcc6756, "noodleTray");
+  mesh.box(-2.71, 1.319, 2.77, 1.26, .018, .64, 0xf7dcc2, "noodleTray");
   if (state.noodleResult && !state.noodlesPlated) {
     const noodleColor = state.noodleResult === "Overcooked" ? 0xd59c54 : 0xffd16f;
     addNoodles(mesh, -2.71, 1.37, 2.77, "noodleTray", 1.08, noodleColor);
   }
 
-  mesh.cylinder(3.42, 1.48, 2.77, .235, .48, 0xd4a469, "sesame", 16);
-  mesh.cylinder(3.42, 1.53, 2.77, .244, .16, 0xf0d7a6, "sesame", 16);
-  mesh.cylinder(3.42, 1.75, 2.77, .244, .10, 0x8a5441, "sesame", 16);
+  mesh.shadow(3.51, 1.246, 2.82, .39, .33);
+  mesh.cylinder(3.42, 1.48, 2.77, .235, .48, 0xefc981, "sesame", 16);
+  mesh.cylinder(3.42, 1.53, 2.77, .244, .16, 0xffebc5, "sesame", 16);
+  mesh.cylinder(3.42, 1.75, 2.77, .244, .10, 0xd75b4d, "sesame", 16);
+}
+
+function addBowlNoodles(mesh, x, y, z, id) {
+  const colors = [0xffdd78, 0xf8b940, 0xffe89e];
+  for (let strand = 0; strand < 7; strand++) {
+    const radius = .15 + strand * .061;
+    const point = (step) => {
+      const angle = step * .23 + strand * .78;
+      const wave = .032 * Math.sin(angle * 8 + strand);
+      return [x + Math.cos(angle) * (radius + wave),
+        y + .024 * Math.sin(angle * 5 + strand) + strand * .006,
+        z + Math.sin(angle) * (radius + wave) * .72];
+    };
+    for (let step = 0; step < 23; step++) {
+      mesh.rod(point(step), point(step + 1), .036, colors[strand % colors.length], id);
+    }
+  }
 }
 
 function buildBowl(mesh, state) {
   const x = state.served ? .85 : .57, z = state.served ? -1.92 : 2.74;
   const y = state.served ? 1.205 : 1.235;
   const id = "bowl";
+  const ring = (profile, color) => {
+    mesh.lathe(x, z, profile.map(([radius, height]) => [radius * 1.5, y + height * 1.15]), color, id, 40);
+  };
   if (!state.served) {
-    mesh.box(x, y + .025, z, 1.78, .055, 1.13, 0x754538, id);
-    mesh.box(x, y + .059, z, 1.62, .020, 1.02, 0xa5664a, id);
+    mesh.shadow(x + .18, y + .012, z + .10, 1.51, 1.19, .33);
+    mesh.box(x, y + .026, z, 2.53, .052, 1.93, 0x388778, id);
+    mesh.box(x, y + .057, z, 2.44, .018, 1.85, 0x72b7a6, id);
+    for (const side of [-1, 1]) {
+      mesh.box(x + side * 1.17, y + .068, z, .026, .006, 1.79, 0xb8ddc5, id);
+    }
+    mesh.shadow(x + .06, y + .071, z + .08, 1.07, .86, .32);
   }
-  mesh.lathe(x, z, [[0, y + .07], [.33, y + .07], [.48, y + .17], [.64, y + .38],
-    [.62, y + .43], [.53, y + .41], [.40, y + .19], [0, y + .15]], 0xbd6351, id);
-  mesh.lathe(x, z, [[.635, y + .376], [.643, y + .410], [.616, y + .443],
-    [.531, y + .418], [.527, y + .395]], 0xffd6a2, id);
-  mesh.lathe(x, z, [[.531, y + .418], [.465, y + .285], [.399, y + .197], [0, y + .157]], 0xf4c797, id);
-  if (state.brothPlated) mesh.cylinder(x, y + .295, z, .473, .017, 0xdea050, id);
-  if (state.noodlesPlated) addNoodles(mesh, x - .046, y + .333, z + .04, id, .88);
-  if (state.pork === "plated") addPork(mesh, x + .131, y + .371, z - .093, id, .72, true);
-  if (state.onionPlated) addOnion(mesh, x - .21, y + .379, z - .105, id, 3, .56);
-  if (state.sesamePlated) {
-    for (let index = 0; index < 9; index++) {
-      mesh.ellipsoid(x + Math.cos(index * 2.4) * .332, y + .365, z + Math.sin(index * 2.4) * .33,
-        .021, .015, .014, 0xffe5ae, id);
+  ring([[0, .07], [.37, .07], [.38, .12], [.52, .18], [.68, .30],
+    [.76, .44], [.74, .49]], 0xc94942);
+  ring([[.574, .216], [.615, .247], [.632, .264]], 0xf28c69);
+  ring([[.751, .418], [.766, .452], [.750, .495], [.681, .498], [.659, .469]], 0xfff2d4);
+  ring([[.727, .497], [.709, .501], [.697, .501]], 0xd97561);
+  ring([[.659, .469], [.608, .414], [.525, .324], [.413, .216], [0, .157]], 0xffe8c4);
+
+  if (state.brothPlated) {
+    mesh.ingredient = 1;
+    mesh.cylinder(x, y + .467, z, .906, .022, 0xcb8238, id, 40);
+    mesh.cylinder(x, y + .480, z, .83, .009, 0xe9a650, id, 40);
+    for (const [dx, dz, size] of [[-.60, .09, .061], [.35, .56, .057], [.49, -.43, .049], [-.40, -.50, .04]]) {
+      mesh.cylinder(x + dx, y + .486, z + dz, size, .006, 0xffcf85, id, 14, .68);
     }
   }
+  if (state.noodlesPlated) {
+    mesh.ingredient = 2;
+    addBowlNoodles(mesh, x - .28, y + .516, z + .16, id);
+  }
+  if (state.pork === "plated") {
+    mesh.ingredient = 3;
+    addPork(mesh, x + .39, y + .549, z - .10, id, 1.16, true);
+  }
+  if (state.onionPlated) {
+    mesh.ingredient = 4;
+    addOnion(mesh, x - .30, y + .545, z - .41, id, 3, .95);
+  }
+  if (state.sesamePlated) {
+    mesh.ingredient = 5;
+    for (let index = 0; index < 9; index++) {
+      mesh.ellipsoid(x + Math.cos(index * 2.4) * .64, y + .57, z + Math.sin(index * 2.4) * .65,
+        .029, .019, .019, 0xffefc1, id);
+    }
+  }
+  mesh.ingredient = 0;
 }
 
 function buildKitchen(state) {
@@ -355,14 +518,30 @@ class KitchenScene {
     this.markers = markers;
     this.getControl = getControl;
     this.hovered = "";
+    this.active = "";
     this.stateKey = "";
     this.pixel = new Uint8Array(4);
+    this.steam = canvas.parentElement.querySelectorAll(".steam");
+    this.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    this.landingStart = LANDING_INGREDIENTS.map(() => null);
+    this.landingOffset = new Float32Array(LANDING_INGREDIENTS.length);
+    this.landingFrame = null;
+
+    for (const marker of markers) {
+      marker.addEventListener("click", () => this.setActive(marker.dataset.anchor));
+    }
     this.gl = canvas.getContext("webgl", { alpha: true, antialias: true });
     if (this.gl) {
       this.setupGraphics();
-      canvas.addEventListener("pointermove", (event) => this.updateHover(this.objectAt(event)));
+      canvas.addEventListener("pointermove", (event) => {
+        if (event.pointerType !== "touch") this.updateHover(this.objectAt(event));
+      });
       canvas.addEventListener("pointerleave", () => this.updateHover(""));
-      canvas.addEventListener("click", (event) => this.controlFor(this.objectAt(event))?.click());
+      canvas.addEventListener("click", (event) => {
+        const object = this.objectAt(event);
+        if (object) this.setActive(object);
+        this.controlFor(object)?.click();
+      });
     } else {
       document.getElementById("graphics-error").hidden = false;
     }
@@ -378,19 +557,32 @@ class KitchenScene {
       attribute vec3 position;
       attribute vec3 paint;
       attribute float objectId;
+      attribute float opacity;
+      attribute float ingredient;
       uniform vec3 target;
       uniform vec3 right;
       uniform vec3 up;
       uniform vec3 back;
       uniform vec2 viewScale;
+      uniform float landing[5];
+      uniform bool picking;
       varying vec3 color;
       varying float pick;
+      varying float alpha;
       void main() {
         vec3 point = position - target;
+        if (!picking) {
+          if (ingredient == 1.0) point.y += landing[0];
+          if (ingredient == 2.0) point.y += landing[1];
+          if (ingredient == 3.0) point.y += landing[2];
+          if (ingredient == 4.0) point.y += landing[3];
+          if (ingredient == 5.0) point.y += landing[4];
+        }
         gl_Position = vec4(dot(point, right) * viewScale.x, dot(point, up) * viewScale.y,
                            -dot(point, back) / 20.0, 1.0);
         color = paint;
         pick = objectId;
+        alpha = opacity;
       }`);
     const fragment = compileShader(gl, gl.FRAGMENT_SHADER, `
       precision mediump float;
@@ -398,13 +590,16 @@ class KitchenScene {
       uniform float hovered;
       varying vec3 color;
       varying float pick;
+      varying float alpha;
       void main() {
         if (picking) {
+          if (alpha < 1.0) discard;
           gl_FragColor = vec4(pick / 255.0, 0.0, 0.0, 1.0);
         } else {
+          if (alpha < 0.003) discard;
           vec3 highlight = hovered > 0.0 && abs(pick - hovered) < 0.5
-            ? vec3(0.07, 0.05, 0.025) : vec3(0.0);
-          gl_FragColor = vec4(color + highlight, 1.0);
+            ? vec3(0.03, 0.10, 0.075) : vec3(0.0);
+          gl_FragColor = vec4(color + highlight, alpha);
         }
       }`);
     const program = gl.createProgram();
@@ -418,9 +613,11 @@ class KitchenScene {
 
     this.buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    for (const [name, size, offset] of [["position", 3, 0], ["paint", 3, 12], ["objectId", 1, 24]]) {
+    const attributes = [["position", 3, 0], ["paint", 3, 3], ["objectId", 1, 6],
+      ["opacity", 1, 7], ["ingredient", 1, 8]];
+    for (const [name, size, offset] of attributes) {
       const attribute = gl.getAttribLocation(program, name);
-      gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 28, offset);
+      gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, VERTEX_SIZE * 4, offset * 4);
       gl.enableVertexAttribArray(attribute);
     }
     gl.uniform3fv(gl.getUniformLocation(program, "target"), cameraTarget);
@@ -430,8 +627,10 @@ class KitchenScene {
     this.viewScale = gl.getUniformLocation(program, "viewScale");
     this.picking = gl.getUniformLocation(program, "picking");
     this.hoverUniform = gl.getUniformLocation(program, "hovered");
+    this.landingUniform = gl.getUniformLocation(program, "landing[0]");
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.DITHER);
 
     this.framebuffer = gl.createFramebuffer();
@@ -453,10 +652,10 @@ class KitchenScene {
     const { width, height } = canvas.getBoundingClientRect();
     if (width === 0 || height === 0) return;
     const ratio = width / height;
-    const halfHeight = Math.max(5.34, 7.42 / ratio);
+    const halfHeight = Math.max(4.13, 6.56 / ratio);
     this.scale = [1 / (halfHeight * ratio), 1 / halfHeight];
 
-    for (const marker of this.markers) {
+    for (const marker of [...this.markers, ...this.steam]) {
       const point = subtract(KITCHEN_ANCHORS[marker.dataset.anchor], cameraTarget);
       marker.style.setProperty("--marker-x", `${50 + dot(point, cameraRight) * this.scale[0] * 50}%`);
       marker.style.setProperty("--marker-y", `${height * (.5 - dot(point, cameraUp) * this.scale[1] / 2)}px`);
@@ -480,10 +679,12 @@ class KitchenScene {
     const key = JSON.stringify(state);
     if (key === this.stateKey) return;
     this.stateKey = key;
+    this.steam[0].hidden = !state.noodleCooking || state.served || !this.gl;
+    this.steam[1].hidden = state.pork !== "cooking" || state.served || !this.gl;
     if (!this.gl) return;
     const vertices = buildKitchen(state);
     const gl = this.gl;
-    this.vertexCount = vertices.length / 7;
+    this.vertexCount = vertices.length / VERTEX_SIZE;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
     this.drawScene();
@@ -498,11 +699,54 @@ class KitchenScene {
     if (!this.vertexCount) return;
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, pick ? this.framebuffer : null);
+    if (pick) gl.disable(gl.BLEND);
+    else gl.enable(gl.BLEND);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform1i(this.picking, Number(pick));
-    gl.uniform1f(this.hoverUniform, KITCHEN_OBJECTS.indexOf(this.hovered) + 1);
+    const highlighted = this.hovered || this.active;
+    gl.uniform1f(this.hoverUniform, highlighted === "bowl" ? 0 : KITCHEN_OBJECTS.indexOf(highlighted) + 1);
+    gl.uniform1fv(this.landingUniform, this.landingOffset);
     gl.drawArrays(gl.TRIANGLES, 0, this.vertexCount);
+  }
+
+  land(ingredient) {
+    if (!this.gl || this.reducedMotion.matches) return;
+    const index = LANDING_INGREDIENTS.indexOf(ingredient);
+    this.landingStart[index] = document.timeline.currentTime ?? 0;
+    this.landingOffset[index] = index === 0 ? -.18 : .63;
+    if (this.landingFrame === null) {
+      this.landingFrame = requestAnimationFrame((time) => this.animateLanding(time));
+    }
+  }
+
+  animateLanding(time) {
+    this.landingFrame = null;
+    if (this.reducedMotion.matches) {
+      this.finishLanding();
+    } else {
+      for (const [index, start] of this.landingStart.entries()) {
+        if (start === null) continue;
+        const progress = Math.max(0, (time - start) / LANDING_MS);
+        if (progress >= 1) {
+          this.landingOffset[index] = 0;
+          this.landingStart[index] = null;
+        } else {
+          this.landingOffset[index] = (index === 0 ? -.18 : .63) * (1 - progress) ** 2;
+        }
+      }
+      if (this.landingStart.some((start) => start !== null)) {
+        this.landingFrame = requestAnimationFrame((next) => this.animateLanding(next));
+      }
+    }
+    this.draw();
+  }
+
+  finishLanding() {
+    if (this.landingFrame !== null) cancelAnimationFrame(this.landingFrame);
+    this.landingFrame = null;
+    this.landingStart.fill(null);
+    this.landingOffset.fill(0);
   }
 
   objectAt(event) {
@@ -520,6 +764,15 @@ class KitchenScene {
   controlFor(object) {
     const control = this.getControl(object);
     return control && !control.disabled && !control.hidden ? control : null;
+  }
+
+  setActive(object) {
+    if (this.active === object) return;
+    this.active = object;
+    for (const marker of this.markers) {
+      marker.classList.toggle("is-active", marker.dataset.anchor === object);
+    }
+    this.draw();
   }
 
   updateHover(object) {

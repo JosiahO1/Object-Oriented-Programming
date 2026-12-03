@@ -139,6 +139,7 @@ const display = {
   bowl: byId("bowl-contents"),
 };
 const controls = {
+  mute: byId("mute-sound"),
   order: byId("take-order"),
   noodles: byId("cook-noodles"),
   plateNoodles: byId("plate-noodles"),
@@ -152,6 +153,7 @@ const controls = {
   serve: byId("serve-bowl"),
 };
 
+const audio = new KitchenAudio();
 const scene = new KitchenScene(
   byId("kitchen-view"),
   document.querySelectorAll(".marker"),
@@ -237,9 +239,12 @@ function updateTimers(now = performance.now()) {
 function addDetail(container, label, value) {
   const term = document.createElement("dt");
   const detail = document.createElement("dd");
+  const row = document.createElement("div");
+  row.className = "ticket-row";
   term.textContent = label;
   detail.textContent = value;
-  container.append(term, detail);
+  row.append(term, detail);
+  container.append(row);
 }
 
 function showOrder(order) {
@@ -265,6 +270,7 @@ function renderBowl() {
   for (const [label, value] of ingredients) {
     const row = document.createElement("li");
     const ingredient = document.createElement("strong");
+    row.dataset.plated = Boolean(value);
     row.append(label, ingredient);
     ingredient.textContent = value || "—";
     display.bowl.append(row);
@@ -282,8 +288,8 @@ function render() {
   controls.noodles.disabled = !active || noodlesPlated;
   let noodleAction = "Start noodles";
   if (cookingNoodles) noodleAction = "Lift noodles";
-  else if (noodlesPlated) noodleAction = "Noodles plated";
-  else if (prep.noodleResult) noodleAction = "Cook new noodles";
+  else if (noodlesPlated) noodleAction = "Noodles added";
+  else if (prep.noodleResult) noodleAction = "New batch";
   setText(controls.noodles, noodleAction);
   controls.plateNoodles.disabled = !active || prep.noodleResult === null || noodlesPlated;
   controls.plateNoodles.hidden = prep.noodleResult === null || noodlesPlated;
@@ -311,6 +317,13 @@ function render() {
   renderBowl();
 }
 
+controls.mute.addEventListener("click", () => {
+  audio.setMuted(!audio.muted);
+  controls.mute.setAttribute("aria-pressed", String(audio.muted));
+  setText(byId("sound-icon"), audio.muted ? "🔇" : "🔊");
+  setText(byId("sound-label"), audio.muted ? "Muted" : "Sound on");
+});
+
 controls.order.addEventListener("click", () => {
   player.takeOrder(customer);
   const order = player.order;
@@ -325,6 +338,7 @@ controls.noodles.addEventListener("click", () => {
   if (prep.noodleStart === null) {
     prep.noodleStart = now;
     prep.noodleResult = null;
+    audio.play("boil");
   } else {
     prep.noodleElapsed = now - prep.noodleStart;
     prep.noodleResult = noodleDoneness(prep.noodleElapsed);
@@ -335,6 +349,8 @@ controls.noodles.addEventListener("click", () => {
 
 controls.plateNoodles.addEventListener("click", () => {
   bowl.noodles = prep.noodleResult;
+  scene.land("noodles");
+  audio.play("plate");
   render();
 });
 
@@ -345,44 +361,57 @@ controls.broth.addEventListener("click", () => {
 
 controls.plateBroth.addEventListener("click", () => {
   bowl.soupBase = prep.broth;
+  scene.land("broth");
+  audio.play("plate");
   render();
 });
 
 controls.pork.addEventListener("click", () => {
   prep.porkStart = performance.now();
+  audio.play("sizzle");
   render();
 });
 
 controls.platePork.addEventListener("click", () => {
   if (porkElapsed(performance.now()) < PORK_COOK_MS) return;
   bowl.meats.push("Pork");
+  scene.land("pork");
+  audio.play("plate");
   render();
 });
 
 controls.chop.addEventListener("click", () => {
   prep.chops += 1;
+  audio.play("chop");
   render();
 });
 
 controls.plateOnion.addEventListener("click", () => {
   bowl.vegetables.push("Green onion");
+  scene.land("onion");
+  audio.play("plate");
   render();
 });
 
 controls.plateSesame.addEventListener("click", () => {
   bowl.toppings.push("Sesame");
+  scene.land("sesame");
+  audio.play("plate");
   render();
 });
 
 controls.serve.addEventListener("click", () => {
   const mistakes = checkBowl(player.order, bowl);
+  scene.finishLanding();
 
   if (mistakes.length > 0) {
     showFeedback(`${mistakes.join(" ")} Please try the same order again.`, "retry");
+    audio.play("reject");
     bowl = new RamenBowl();
     prep = freshPreparation();
   } else {
     showFeedback("Perfect! That's exactly what I ordered. Round 1 complete.", "accepted");
+    audio.play("accept");
     roundComplete = true;
   }
 
