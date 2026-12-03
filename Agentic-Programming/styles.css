@@ -1,0 +1,142 @@
+:root {
+  color-scheme: light;
+  --page: #f8f1e5;
+  --paper: #fffcf5;
+  --ink: #302322;
+  --muted: #6f564d;
+  --line: #e5d6c7;
+  --red: #872e28;
+  --green: #3c5b41;
+  font-family: system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, h3, p, dl, dd, ul { margin: 0; }
+button { font: inherit; }
+button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 3px; }
+.shell { width: min(1320px, calc(100% - 56px)); margin-inline: auto; }
+.masthead { border-bottom: 1px solid var(--line); }
+.masthead-inner { min-height: 62px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.03em; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #f4dfce; }
+.round { color: var(--green); background: #e9ecdf; padding: 6px 11px; border-radius: 99px; font-size: .77rem; font-weight: 750; white-space: nowrap; }
+.round::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #578058; }
+
+main { padding-block: 24px 38px; }
+.page-heading { margin-bottom: 17px; }
+h1, h2 { font-family: Georgia, serif; letter-spacing: -.055em; }
+h1 { font-size: clamp(2.4rem, 5vw, 4.3rem); line-height: 1; }
+.page-heading p, .recipe-guide { color: var(--muted); font-size: .91rem; line-height: 1.5; }
+.page-heading p { margin-top: 7px; }
+.game-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(215px, 248px); gap: 15px; align-items: start; }
+
+.scene {
+  position: relative;
+  container-type: inline-size;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid #412521;
+  border-radius: 17px;
+  background: radial-gradient(ellipse at 48% 43%, #75463c 0%, #4d2b28 68%, #39201f 100%);
+}
+.scene-viewport { position: relative; aspect-ratio: 1.58; }
+#kitchen-view { display: block; width: 100%; height: 100%; position: absolute; touch-action: manipulation; }
+.graphics-error { position: absolute; top: 12px; left: 12px; padding: 8px; color: #fff4dc; background: #39201f; border-radius: 7px; font-size: .8rem; }
+
+.markers { position: absolute; inset: 0; pointer-events: none; }
+.marker {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  left: var(--marker-x);
+  top: var(--marker-y);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.marker:focus-within { z-index: 2; }
+.marker-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 6px;
+  position: absolute;
+  bottom: calc(100% + 3px);
+  width: max-content;
+  max-width: 145px;
+  border-radius: 5px;
+  color: #fff3db;
+  background: #3d2924;
+  font-size: .70rem;
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.marker-status span:empty { display: none; }
+.action {
+  pointer-events: auto;
+  cursor: pointer;
+  min-height: 32px;
+  max-width: 140px;
+  padding: 5px 9px;
+  border: 1px solid #704439;
+  border-radius: 7px;
+  color: #492820;
+  background: #fff0d8;
+  box-shadow: 0 2px 0 #38201e80;
+  font-size: .78rem;
+  font-weight: 760;
+  line-height: 1.12;
+}
+.action:hover:not(:disabled), .marker.highlighted .action:not(:disabled) { background: #ffd599; }
+.action.primary { background: #a43e30; border-color: #f4ae7b; color: #fff7e9; }
+.action.primary:hover:not(:disabled), .marker.highlighted .action.primary:not(:disabled) { background: #c05035; }
+.action:disabled { cursor: default; color: #5a4940; border-color: #766051; background: #dcd0bc; }
+
+.order-panel { display: grid; gap: 12px; }
+.panel { min-width: 0; border: 1px solid var(--line); border-radius: 14px; padding: 15px; background: var(--paper); box-shadow: 0 2px 0 #e6d5c457; }
+.panel-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+h2 { font-size: 1.45rem; line-height: 1.1; }
+h3 { font-size: 1rem; }
+.customer-name { font-size: .73rem; color: var(--green); font-weight: 750; }
+.customer-feedback { margin-top: 10px; padding: 9px 10px; border-radius: 7px; background: #faede0; color: #5c3a31; font-size: .85rem; line-height: 1.45; }
+.customer-feedback[data-result="accepted"] { background: #ebeddf; color: var(--green); }
+.ticket { border: 1px dashed #c9ac94; border-radius: 8px; padding: 9px 10px; margin-top: 11px; background: #fcf5e9; }
+.ticket dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin-top: 6px; font-size: .78rem; }
+.ticket dt { color: var(--muted); }
+.ticket dd { font-weight: 650; }
+.bowl-contents { list-style: none; padding: 0; margin-top: 7px; }
+.bowl-contents li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-block: 5px; color: var(--muted); font-size: .81rem; border-bottom: 1px solid #efe3d6; }
+.bowl-contents li:last-child { border: 0; }
+.bowl-contents strong { color: var(--ink); text-align: right; }
+.recipe-guide { margin-top: 11px; }
+
+@media (max-width: 850px) {
+  .game-layout { grid-template-columns: 1fr; gap: 11px; }
+  .order-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 580px) {
+  .shell { width: calc(100% - 20px); }
+  main { padding-top: 17px; }
+  .panel { padding: 11px; }
+  .panel-title { gap: 4px; }
+  h2 { font-size: 1.21rem; }
+}
+
+@container (max-width: 670px) {
+  .scene-viewport { aspect-ratio: 1.29; }
+  .markers { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 2px 8px 10px; }
+  .marker:not(.customer-marker) { position: static; transform: none; width: 100%; align-content: end; }
+  .marker-status { position: static; max-width: 100%; padding: 2px 3px; margin-bottom: 4px; gap: 3px; font-size: .62rem; flex-wrap: wrap; }
+  .action { min-height: 35px; max-width: 100%; padding-inline: 5px; font-size: .72rem; }
+  .marker[data-anchor="noodleTray"] { grid-column: 1; }
+  .marker[data-anchor="bowl"] { grid-column: 2 / 4; grid-row: 2; }
+  .marker[data-anchor="sesame"] { grid-column: 4; grid-row: 2; }
+}

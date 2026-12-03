@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f1e5">
+  <title>Ramen Serve Up</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="kitchen.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">🍜</span> Ramen Serve Up</div>
+      <span id="round-status" class="round">Round 1</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="page-heading">
+      <h1>Ramen kitchen</h1>
+      <p>Click Mei to take her order, then use the stations to prepare her bowl.</p>
+    </div>
+
+    <div class="game-layout">
+      <section class="scene" aria-label="Interactive 3D kitchen">
+        <div class="scene-viewport">
+          <canvas id="kitchen-view" aria-hidden="true"></canvas>
+          <p id="graphics-error" class="graphics-error" hidden>3D rendering is unavailable in this browser.</p>
+        </div>
+
+        <div class="markers">
+          <div class="marker customer-marker" data-anchor="customer">
+            <button id="take-order" class="action primary" type="button">Take Mei’s order</button>
+          </div>
+
+          <div class="marker" data-anchor="noodle">
+            <div class="marker-status">
+              <output id="noodle-time" aria-label="Noodle timer" aria-live="off">0.0 s</output>
+              <span id="noodle-status" aria-live="polite"></span>
+            </div>
+            <button id="cook-noodles" class="action" type="button" disabled>Start noodles</button>
+          </div>
+
+          <div class="marker" data-anchor="broth">
+            <button id="choose-broth" class="action" type="button" disabled>Choose miso</button>
+            <button id="plate-broth" class="action" type="button" hidden disabled>Add broth</button>
+          </div>
+
+          <div class="marker" data-anchor="pork">
+            <div class="marker-status">
+              <output id="pork-time" aria-label="Pork timer" aria-live="off">0.0 s</output>
+              <span id="pork-status" aria-live="polite"></span>
+            </div>
+            <button id="cook-pork" class="action" type="button" disabled>Start pork</button>
+            <button id="plate-pork" class="action" type="button" hidden disabled>Add pork</button>
+          </div>
+
+          <div class="marker" data-anchor="onion">
+            <div class="marker-status">
+              <span id="chop-count" aria-label="Green onion chops">0 / 3</span>
+            </div>
+            <button id="chop-onion" class="action" type="button" disabled>Chop onion</button>
+            <button id="plate-onion" class="action" type="button" hidden disabled>Add onion</button>
+          </div>
+
+          <div class="marker" data-anchor="noodleTray">
+            <button id="plate-noodles" class="action" type="button" hidden disabled>Add noodles</button>
+          </div>
+
+          <div class="marker" data-anchor="sesame">
+            <button id="plate-sesame" class="action" type="button" disabled>Add sesame</button>
+          </div>
+
+          <div class="marker" data-anchor="bowl">
+            <button id="serve-bowl" class="action primary" type="button" disabled>Serve bowl</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="order-panel" aria-label="Order and bowl">
+        <section class="panel">
+          <div class="panel-title">
+            <h2>Order ticket</h2>
+            <span id="customer-name" class="customer-name"></span>
+          </div>
+          <div id="ticket" class="ticket" hidden>
+            <h3 id="ticket-title"></h3>
+            <dl id="ticket-details"></dl>
+          </div>
+          <p id="customer-feedback" class="customer-feedback" role="status"></p>
+        </section>
+        <section class="panel">
+          <h2>Your bowl</h2>
+          <ul id="bowl-contents" class="bowl-contents" aria-label="Plated ingredients"></ul>
+        </section>
+      </aside>
+    </div>
+
+    <p class="recipe-guide">Lift noodles at <strong>6–10 seconds</strong> · Grill pork for <strong>8 seconds</strong> · Chop green onion <strong>3 times</strong></p>
+  </main>
+</body>
+</html>

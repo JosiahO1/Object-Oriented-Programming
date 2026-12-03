@@ -8,6 +8,13 @@ Ramen Serve Up is a restaurant game inspired by the Papa's restaurant games on C
 ## Design
 The player and NPC customers share a base class called `Character`. Every character has a name and an outfit. The player can customize their outfit, and each NPC has a preset outfit and a ramen order. 
 
+### 3D Kitchen
+Ramen Serve Up is a 3D browser game. The first milestone takes place in one 3D ramen kitchen with a stove, cutting board, plating counter, and NPC customer. The bowl, ingredients, and customer appear as 3D objects in the scene.
+
+The camera stays at a fixed angle so the player can see all the stations. The player clicks stations and ingredients to interact with them. The order ticket, cooking timers, and customer feedback can appear as on-screen text.
+
+Use simple 3D shapes for the first milestone. The player must be able to prepare, plate, and serve the first order from the 3D kitchen before we add detailed models or animations.
+
 ### Gameplay
 1. Take an order from an NPC customer.
 2. Cook the noodles and choose the soup base listed on the order.
