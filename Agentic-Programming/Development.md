@@ -8,6 +8,18 @@ Ramen Serve Up is a restaurant game inspired by the Papa's restaurant games on C
 ## Design
 The player and NPC customers share a base class called `Character`. Every character has a name and an outfit. The player can customize their outfit, and each NPC has a preset outfit and a ramen order. 
 
+### Milestone 2 — Sound and Visual Polish 
+- Improve the 3D kitchen with warm lighting, a wood counter, a tiled backsplash, and distinct stove, cutting board, and plating stations.
+- Make the bowl visibly fill as the player adds broth, noodles, pork, and green onion. Keep the order ticket and cooking timers easy to read.
+- Play short sound effects for boiling noodles, sizzling pork, chopping green onion, and placing ingredients in the bowl. 
+- Play different sounds when Mei accepts a bowl and when she rejects one. 
+- Add a mute button that silences all game sounds without interrupting play. 
+
+#### Milestone 2 Validation
+- Confirm each plated ingredient visibly appears in the bowl.
+- Listen for each sound in a regular browser and check that mute works.
+- Serve a bowl without pork, then retry with a complete bowl. Check that both outcomes have distinct feedback and that the original rules still pass. 
+
 ### 3D Kitchen
 Ramen Serve Up is a 3D browser game. The first milestone takes place in one 3D ramen kitchen with a stove, cutting board, plating counter, and NPC customer. The bowl, ingredients, and customer appear as 3D objects in the scene.
 
@@ -50,7 +62,7 @@ Use simple 3D shapes for the first milestone. The player must be able to prepare
 The first milestone is one complete order with clear feedback. The NPC orders miso ramen with pork and green onion, with no additional toppings. Add more broths, customers, and outfit changes after this order can be completed and tested. 
 
 ## Execution and Validation 
-1. **Developer:** Implement the first playable order using the rules in this document. Report what changed and how to run the game. 
+1. **Developer:** Implement the current milestone using the rules in this document. Report what changed and how to run the game.
 2. **Evaluator:** Compare the code against this document. Report any mismatched rules or class responsibilities, with file references.
 3. **Tester:** Run the game in a browser. Record the steps, expected result, actual result, and whether each test passed.
 
