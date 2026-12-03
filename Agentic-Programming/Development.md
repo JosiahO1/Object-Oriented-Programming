@@ -11,9 +11,10 @@ The player and NPC customers share a base class called `Character`. Every charac
 ### Milestone 2 — Sound and Visual Polish 
 - Improve the 3D kitchen with warm lighting, a wood counter, a tiled backsplash, and distinct stove, cutting board, and plating stations.
 - Make the bowl visibly fill as the player adds broth, noodles, pork, and green onion. Keep the order ticket and cooking timers easy to read.
-- Play short sound effects for boiling noodles, sizzling pork, chopping green onion, and placing ingredients in the bowl. 
+- Play short sound effects for boiling noodles, sizzling pork, chopping green onion, and placing ingredients in the bowl.
 - Play different sounds when Mei accepts a bowl and when she rejects one. 
 - Add a mute button that silences all game sounds without interrupting play. 
+
 
 #### Milestone 2 Validation
 - Confirm each plated ingredient visibly appears in the bowl.
@@ -67,6 +68,17 @@ The first milestone is one complete order with clear feedback. The NPC orders mi
 3. **Tester:** Run the game in a browser. Record the steps, expected result, actual result, and whether each test passed.
 
 I will review both reports, decide which changes are needed, send the fixes to the Developer, and have the Tester rerun failed cases. Once the milestone passes, I will commit and push it to GitHub. I will also continually push and commit for any changes as drafts. 
+
+### Agent Reports
+
+After each milestone, record the reports from all three agents in
+[`Agent-Reports.md`](Agent-Reports.md). Add a new section for each
+milestone so earlier reports stay visible on GitHub.
+
+- **Developer:** List what was implemented, which files changed, and how to run the game.
+- **Evaluator:** List all findings with file references. If no mismatches were found, state that.
+- **Tester:** For each test, record the expected result, actual result, and status: Pass, Fail, or Blocked.
+- **My review:** Record what I approved, what I sent back for fixes, and the results of any retests.
 
 | Test | Expected result |
 | --- | --- |

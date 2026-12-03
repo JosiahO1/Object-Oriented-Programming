@@ -12,13 +12,14 @@ const KITCHEN_ANCHORS = {
   onion: [4.11, 1.29, 1.96],
   noodleTray: [-2.71, 1.21, 3.46],
   sesame: [3.51, 1.22, 3.46],
-  bowl: [0.57, .98, 3.96],
+  bowl: [0.57, 1.12, 3.45],
   noodleSteam: [-3.65, 2.12, 1.20],
   porkSteam: [1.42, 1.73, 1.15],
 };
 
 const LANDING_INGREDIENTS = ["broth", "noodles", "pork", "onion", "sesame"];
 const LANDING_MS = 340;
+const BOWL_SCALE = .52;
 const VERTEX_SIZE = 9;
 
 const subtract = (a, b) => a.map((value, index) => value - b[index]);
@@ -154,6 +155,31 @@ class KitchenMesh {
     for (let side = 0; side < 6; side++) {
       const next = (side + 1) % 6;
       this.surface([ring(start, side), ring(start, next), ring(end, next), ring(end, side)], color, object);
+    }
+  }
+
+  tube(points, radius, color, object) {
+    const sides = 8;
+    const rings = points.map((center, index) => {
+      const before = points[Math.max(0, index - 1)];
+      const after = points[Math.min(points.length - 1, index + 1)];
+      const tangent = unit(subtract(after, before));
+      const seed = Math.abs(tangent[1]) > .9 ? [1, 0, 0] : [0, 1, 0];
+      const right = unit(cross(seed, tangent));
+      const up = cross(tangent, right);
+      return Array.from({ length: sides }, (_, side) => {
+        const angle = side * Math.PI * 2 / sides;
+        return center.map((value, axis) => value
+          + radius * (right[axis] * Math.cos(angle) + up[axis] * Math.sin(angle)));
+      });
+    });
+
+    for (let index = 1; index < rings.length; index++) {
+      const start = rings[index - 1], end = rings[index];
+      for (let side = 0; side < sides; side++) {
+        const next = (side + 1) % sides;
+        this.surface([start[side], start[next], end[next], end[side]], color, object);
+      }
     }
   }
 }
@@ -423,20 +449,141 @@ function buildStations(mesh, state) {
   mesh.cylinder(3.42, 1.75, 2.77, .244, .10, 0xd75b4d, "sesame", 16);
 }
 
-function addBowlNoodles(mesh, x, y, z, id) {
-  const colors = [0xffdd78, 0xf8b940, 0xffe89e];
-  for (let strand = 0; strand < 7; strand++) {
-    const radius = .15 + strand * .061;
-    const point = (step) => {
-      const angle = step * .23 + strand * .78;
-      const wave = .032 * Math.sin(angle * 8 + strand);
-      return [x + Math.cos(angle) * (radius + wave),
-        y + .024 * Math.sin(angle * 5 + strand) + strand * .006,
-        z + Math.sin(angle) * (radius + wave) * .72];
-    };
-    for (let step = 0; step < 23; step++) {
-      mesh.rod(point(step), point(step + 1), .036, colors[strand % colors.length], id);
+function addBowlNoodles(mesh, x, surfaceY, z, id) {
+  const colors = [0xffd881, 0xf2ba60, 0xffe09a];
+  for (let strand = 0; strand < 10; strand++) {
+    const points = [];
+    for (let step = 0; step <= 28; step++) {
+      const t = step / 28;
+      const phase = strand * .81;
+      const sweep = Math.sin(t * Math.PI);
+      const curl = 15 * t + phase;
+      const dip = .035 * Math.cos(t * 16 + phase) + .020 * Math.sin(t * 28 + phase);
+      points.push([
+        x - .63 + strand * .097 + sweep * (.10 * Math.sin(curl) + .05 * Math.sin(25 * t - phase)),
+        surfaceY - .057 + sweep * (.078 + dip) + .009 * Math.sin(phase),
+        z + (t - .5) * (1.04 + .26 * Math.cos(phase)) + .07 * Math.sin(curl),
+      ]);
     }
+    mesh.tube(points, .025 + strand % 3 * .002, colors[strand % colors.length], id);
+  }
+}
+
+function addChashu(mesh, x, surfaceY, z, id) {
+  const slices = [
+    { dx: .43, dz: -.25, rotation: -.22, scale: .94 },
+    { dx: .48, dz: -.025, rotation: .02, scale: 1 },
+    { dx: .36, dz: .23, rotation: .29, scale: 1.03 },
+  ];
+  const sides = 28;
+
+  for (const [index, { dx, dz, rotation, scale }] of slices.entries()) {
+    const centerY = surfaceY + .035 + index * .016;
+    const cos = Math.cos(rotation), sin = Math.sin(rotation);
+    const point = (localX, localZ, height) => [
+      x + dx + localX * cos - localZ * sin,
+      centerY + height + localX * .12 - localZ * .20,
+      z + dz + localX * sin + localZ * cos,
+    ];
+    const ring = (step, radius, height, offsetX = 0, offsetZ = 0) => {
+      const angle = step * 2 * Math.PI / sides;
+      const edge = 1 + .064 * Math.sin(3 * angle + index) + .033 * Math.cos(7 * angle);
+      return point(
+        offsetX + .30 * scale * radius * edge * Math.cos(angle),
+        offsetZ + .258 * scale * radius * edge * Math.sin(angle),
+        height
+      );
+    };
+    const crust = [0x99501e, 0xb3682e, 0x814221];
+    const fat = [0xf9deb2, 0xf2c895, 0xffe5c3];
+    const meat = [0xd39477, 0xe5aa8c, 0xeab798];
+
+    for (let side = 0; side < sides; side++) {
+      const next = side + 1;
+      const edge = crust[(side * 7 + index) % crust.length];
+      const upper = [ring(side, 1, .024), ring(next, 1, .024)];
+      const peel = [ring(side, .89, .029), ring(next, .89, .029)];
+      const core = [ring(side, .67, .031, -.034, .011), ring(next, .67, .031, -.034, .011)];
+      mesh.surface([ring(side, .97, -.025), upper[0], upper[1], ring(next, .97, -.025)], edge, id);
+      mesh.surface([upper[0], peel[0], peel[1], upper[1]], edge, id);
+      mesh.surface([peel[0], core[0], core[1], peel[1]], fat[(side + index) % fat.length], id);
+      mesh.surface([core[0], point(-.034, .011, .032), core[1]], meat[index], id);
+    }
+
+    // The fat seam crosses the off-center core and tapers at both ends.
+    const vein = [[-.219, -.014], [-.15, -.036], [-.075, -.025], [-.013, .009], [.049, .019], [.096, .067]];
+    const widths = [.003, .012, .014, .011, .009, .001];
+    for (let step = 0; step < vein.length - 1; step++) {
+      const [u, v] = vein[step], [nextU, nextV] = vein[step + 1];
+      const width = widths[step], nextWidth = widths[step + 1];
+      mesh.surface([point(u, v + width, .035), point(nextU, nextV + nextWidth, .035),
+        point(nextU, nextV - nextWidth, .035), point(u, v - width, .035)], 0xf6d5ad, id);
+    }
+  }
+}
+
+function addScallionRings(mesh, x, surfaceY, z, id) {
+  const greens = [0x428735, 0x60a841, 0x7ab74a, 0x98c85a];
+  const lips = [0x9fcd69, 0xb4d981, 0xc9dd8a, 0xdfebaa];
+  for (let index = 0; index < 18; index++) {
+    const angle = index * 2.4;
+    const scatter = .079 * Math.sqrt(index);
+    const ringX = x + Math.cos(angle) * scatter;
+    const ringZ = z + Math.sin(angle) * scatter * .67;
+    const radius = .036 + (index * 7 % 11) * .0031;
+    const elevation = surfaceY + .028 + (index % 4) * .012;
+    const squash = .66 + (index % 5) * .071;
+    const tilt = .22 * Math.sin(angle);
+    const ringPoint = (side, width, y) => {
+      const a = side * Math.PI * 2 / 12;
+      const u = radius * width * Math.cos(a);
+      const v = radius * width * Math.sin(a) * squash;
+      return [ringX + u * Math.cos(angle) - v * Math.sin(angle),
+        y + u * tilt, ringZ + u * Math.sin(angle) + v * Math.cos(angle)];
+    };
+    for (let side = 0; side < 12; side++) {
+      const next = side + 1;
+      const top = [ringPoint(side, 1, elevation), ringPoint(next, 1, elevation)];
+      const hole = [ringPoint(side, .59, elevation), ringPoint(next, .59, elevation)];
+      mesh.surface([ringPoint(side, .96, elevation - .026), top[0], top[1],
+        ringPoint(next, .96, elevation - .026)], greens[index % greens.length], id);
+      mesh.surface([top[0], hole[0], hole[1], top[1]], lips[index % lips.length], id);
+      mesh.surface([hole[0], ringPoint(side, .59, elevation - .026),
+        ringPoint(next, .59, elevation - .026), hole[1]], 0x57833d, id);
+    }
+  }
+}
+
+function addGlossyBroth(mesh, x, surfaceY, z, id) {
+  mesh.cylinder(x, surfaceY - .012, z, .914, .022, 0xb67236, id, 40);
+  mesh.cylinder(x, surfaceY - .005, z, .862, .011, 0xc48846, id, 40);
+  mesh.lathe(x, z, [[.877, surfaceY + .001], [.906, surfaceY + .007],
+    [.918, surfaceY + .003]], 0xe3a65c, id, 40);
+
+  // Broken, tapered reflections leave open water between the noodles and toppings.
+  const glints = [[-.70, -.22, .31, .015], [-.49, .59, .37, .027], [.02, .72, .22, .020],
+    [-.23, -.59, .36, .028], [.15, -.66, .18, .012], [.55, .45, .15, .014]];
+  for (const [dx, dz, length, width] of glints) {
+    const point = (step, side, spread) => {
+      const t = step / 8;
+      return [x + dx + t * length, surfaceY + (spread === 1 ? .004 : .006),
+        z + dz + .025 * Math.sin(t * Math.PI) + side * width * spread * Math.sin(t * Math.PI)];
+    };
+    for (let step = 0; step < 8; step++) {
+      mesh.surface([point(step, 1, 1), point(step + 1, 1, 1),
+        point(step + 1, -1, 1), point(step, -1, 1)], 0xe6af72, id);
+      mesh.surface([point(step, 1, .40), point(step + 1, 1, .40),
+        point(step + 1, -1, .40), point(step, -1, .40)], 0xffdaa0, id);
+    }
+  }
+
+  for (let index = 0; index < 15; index++) {
+    const angle = index * 2.4 + .3;
+    const distance = .72 + (index % 3) * .042;
+    const radius = .010 + (index * 3 % 7) * .0031;
+    mesh.lathe(x + Math.cos(angle) * distance, z + Math.sin(angle) * distance,
+      [[radius, surfaceY + .004], [radius * .82, surfaceY + .009],
+        [radius * .55, surfaceY + .005]], 0xf3bf81, id, 10, .72);
   }
 }
 
@@ -444,6 +591,7 @@ function buildBowl(mesh, state) {
   const x = state.served ? .85 : .57, z = state.served ? -1.92 : 2.74;
   const y = state.served ? 1.205 : 1.235;
   const id = "bowl";
+  const firstVertex = mesh.vertices.length;
   const ring = (profile, color) => {
     mesh.lathe(x, z, profile.map(([radius, height]) => [radius * 1.5, y + height * 1.15]), color, id, 40);
   };
@@ -463,25 +611,22 @@ function buildBowl(mesh, state) {
   ring([[.727, .497], [.709, .501], [.697, .501]], 0xd97561);
   ring([[.659, .469], [.608, .414], [.525, .324], [.413, .216], [0, .157]], 0xffe8c4);
 
+  const surfaceY = y + .488;
   if (state.brothPlated) {
     mesh.ingredient = 1;
-    mesh.cylinder(x, y + .467, z, .906, .022, 0xcb8238, id, 40);
-    mesh.cylinder(x, y + .480, z, .83, .009, 0xe9a650, id, 40);
-    for (const [dx, dz, size] of [[-.60, .09, .061], [.35, .56, .057], [.49, -.43, .049], [-.40, -.50, .04]]) {
-      mesh.cylinder(x + dx, y + .486, z + dz, size, .006, 0xffcf85, id, 14, .68);
-    }
+    addGlossyBroth(mesh, x, surfaceY, z, id);
   }
   if (state.noodlesPlated) {
     mesh.ingredient = 2;
-    addBowlNoodles(mesh, x - .28, y + .516, z + .16, id);
+    addBowlNoodles(mesh, x, surfaceY, z, id);
   }
   if (state.pork === "plated") {
     mesh.ingredient = 3;
-    addPork(mesh, x + .39, y + .549, z - .10, id, 1.16, true);
+    addChashu(mesh, x, surfaceY, z, id);
   }
   if (state.onionPlated) {
     mesh.ingredient = 4;
-    addOnion(mesh, x - .30, y + .545, z - .41, id, 3, .95);
+    addScallionRings(mesh, x - .23, surfaceY, z - .36, id);
   }
   if (state.sesamePlated) {
     mesh.ingredient = 5;
@@ -491,6 +636,13 @@ function buildBowl(mesh, state) {
     }
   }
   mesh.ingredient = 0;
+
+  // Scale the dish, ingredients, and mat around their shared position on the counter.
+  for (let offset = firstVertex; offset < mesh.vertices.length; offset += VERTEX_SIZE) {
+    mesh.vertices[offset] = x + (mesh.vertices[offset] - x) * BOWL_SCALE;
+    mesh.vertices[offset + 1] = y + (mesh.vertices[offset + 1] - y) * BOWL_SCALE;
+    mesh.vertices[offset + 2] = z + (mesh.vertices[offset + 2] - z) * BOWL_SCALE;
+  }
 }
 
 function buildKitchen(state) {
@@ -714,7 +866,7 @@ class KitchenScene {
     if (!this.gl || this.reducedMotion.matches) return;
     const index = LANDING_INGREDIENTS.indexOf(ingredient);
     this.landingStart[index] = document.timeline.currentTime ?? 0;
-    this.landingOffset[index] = index === 0 ? -.18 : .63;
+    this.landingOffset[index] = (index === 0 ? -.18 : .63) * BOWL_SCALE;
     if (this.landingFrame === null) {
       this.landingFrame = requestAnimationFrame((time) => this.animateLanding(time));
     }
@@ -732,7 +884,7 @@ class KitchenScene {
           this.landingOffset[index] = 0;
           this.landingStart[index] = null;
         } else {
-          this.landingOffset[index] = (index === 0 ? -.18 : .63) * (1 - progress) ** 2;
+          this.landingOffset[index] = (index === 0 ? -.18 : .63) * BOWL_SCALE * (1 - progress) ** 2;
         }
       }
       if (this.landingStart.some((start) => start !== null)) {
