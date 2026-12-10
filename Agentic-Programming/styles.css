@@ -64,7 +64,7 @@ main { padding-block: 16px 26px; }
   border-radius: 17px;
   background: radial-gradient(ellipse at 46% 42%, #eaf7e9, #b9e3d9 72%, #9dcfc6);
 }
-.scene-viewport { position: relative; aspect-ratio: 1.89; }
+.scene-viewport { position: relative; aspect-ratio: 1.67; }
 #kitchen-view { display: block; width: 100%; height: 100%; position: absolute; touch-action: manipulation; }
 .graphics-error { position: absolute; top: 12px; left: 12px; padding: 8px; color: var(--paper); background: var(--teal); border-radius: 7px; font-size: .8rem; }
 
@@ -102,24 +102,29 @@ main { padding-block: 16px 26px; }
   pointer-events: auto;
   cursor: pointer;
   min-height: 32px;
-  max-width: 140px;
-  padding: 4px 9px;
+  max-width: 76px;
+  padding: 4px 6px;
   border: 1px solid #599289;
   border-radius: 8px;
   color: #124a43;
   background: #fffdf5;
   box-shadow: 0 2px 0 #316c6252;
-  font-size: .76rem;
+  font-size: .71rem;
   font-weight: 780;
   line-height: 1.15;
   touch-action: manipulation;
 }
-.action:hover:not(:disabled), .marker.highlighted .action:not(:disabled) { background: #c7efe2; border-color: #387e71; }
+.guest-marker .action { max-width: 140px; }
+.action:hover:not(:disabled, [aria-disabled="true"]), .marker.highlighted .action:not(:disabled, [aria-disabled="true"]) { background: #c7efe2; border-color: #387e71; }
 .action.primary { background: #a73532; border-color: #842622; color: #fffaf1; }
-.action.primary:hover:not(:disabled), .marker.highlighted .action.primary:not(:disabled) { background: #8a2725; }
-.action:disabled { cursor: default; color: #486762; border-color: #8ea79e; background: #ecf2e8; }
+.action.primary:hover:not(:disabled, [aria-disabled="true"]), .marker.highlighted .action.primary:not(:disabled, [aria-disabled="true"]) { background: #8a2725; }
+.action:disabled, .action[aria-disabled="true"] { cursor: default; color: #486762; border-color: #8ea79e; background: #ecf2e8; }
 .marker.is-active .action { box-shadow: 0 0 0 3px #0d776c, 0 0 0 5px #fff9db; }
 .marker.is-active .marker-status { background: #105d55; }
+.marker.is-nearby .action:not(:focus-visible) { outline: 2px solid #0d776c; outline-offset: 3px; }
+.movement-guide { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: .8rem; }
+.movement-guide kbd { padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+#station-interaction { color: var(--teal); font-weight: 750; }
 
 .steam { width: 0; height: 0; }
 .steam i {
@@ -169,13 +174,14 @@ main { padding-block: 16px 26px; }
   .round::before { display: none; }
 }
 
-@container (max-width: 760px) {
-  .scene-viewport { aspect-ratio: 1.42; }
+@container (max-width: 1230px) {
+  .scene-viewport { aspect-ratio: 1.72; }
   .markers { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 5px 8px 9px; background: #e1f0e5; }
-  .marker:not(.customer-marker) { position: static; transform: none; width: 100%; align-content: start; }
+  .marker:not(.guest-marker) { position: static; transform: none; width: 100%; align-content: start; }
   .marker-status { position: static; grid-row: 2; max-width: 100%; padding: 3px; margin-top: 4px; gap: 3px; font-size: .66rem; flex-wrap: wrap; }
   .action { min-height: 35px; max-width: 100%; padding-inline: 5px; font-size: .71rem; }
-  .marker[data-anchor="noodleTray"] { grid-column: 1; }
-  .marker[data-anchor="bowl"] { grid-column: 2 / 4; grid-row: 2; }
-  .marker[data-anchor="sesame"] { grid-column: 4; grid-row: 2; }
+}
+
+@container (max-width: 700px) {
+  .scene-viewport { aspect-ratio: 1.42; }
 }

@@ -35,7 +35,7 @@
       </button>
     </section>
 
-    <section class="scene" aria-label="Interactive 3D kitchen">
+    <section class="scene" aria-label="Interactive 3D restaurant">
       <div class="scene-viewport">
         <canvas id="kitchen-view" aria-hidden="true"></canvas>
         <div class="steam" data-anchor="noodleSteam" aria-hidden="true" hidden><i></i><i></i><i></i></div>
@@ -44,8 +44,17 @@
       </div>
 
       <div class="markers">
-        <div class="marker customer-marker" data-anchor="customer">
-          <button id="take-order" class="action primary" type="button">Take Mei’s order</button>
+        <div class="marker guest-marker" data-anchor="entrance">
+          <button id="open-doors" class="action primary" type="button">Open doors</button>
+        </div>
+        <div class="marker guest-marker" data-anchor="table1">
+          <button id="table1" class="action primary" type="button" hidden disabled></button>
+        </div>
+        <div class="marker guest-marker" data-anchor="table2">
+          <button id="table2" class="action primary" type="button" hidden disabled></button>
+        </div>
+        <div class="marker guest-marker" data-anchor="table3">
+          <button id="table3" class="action primary" type="button" hidden disabled></button>
         </div>
 
         <div class="marker" data-anchor="noodle">
@@ -56,9 +65,17 @@
           <button id="cook-noodles" class="action" type="button" disabled>Start noodles</button>
         </div>
 
+        <div class="marker" data-anchor="noodleTray">
+          <button id="plate-noodles" class="action" type="button" hidden disabled>Add noodles</button>
+        </div>
+
         <div class="marker" data-anchor="broth">
           <button id="choose-broth" class="action" type="button" disabled>Choose miso</button>
           <button id="plate-broth" class="action" type="button" hidden disabled>Add broth</button>
+        </div>
+
+        <div class="marker" data-anchor="bowl">
+          <button id="pickup-bowl" class="action primary" type="button" disabled>Pick up bowl</button>
         </div>
 
         <div class="marker" data-anchor="pork">
@@ -78,21 +95,17 @@
           <button id="plate-onion" class="action" type="button" hidden disabled>Add onion</button>
         </div>
 
-        <div class="marker" data-anchor="noodleTray">
-          <button id="plate-noodles" class="action" type="button" hidden disabled>Add noodles</button>
-        </div>
-
         <div class="marker" data-anchor="sesame">
           <button id="plate-sesame" class="action" type="button" disabled>Add sesame</button>
-        </div>
-
-        <div class="marker" data-anchor="bowl">
-          <button id="serve-bowl" class="action primary" type="button" disabled>Serve bowl</button>
         </div>
       </div>
     </section>
 
     <div class="kitchen-footer">
+      <div class="movement-guide">
+        <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> Move</span>
+        <span id="station-interaction" role="status">Walk up to a station</span>
+      </div>
       <section class="bowl-summary" aria-label="Your bowl">
         <h2>Your bowl</h2>
         <ul id="bowl-contents" class="bowl-contents" aria-label="Plated ingredients"></ul>

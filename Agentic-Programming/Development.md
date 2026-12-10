@@ -8,6 +8,31 @@ Ramen Serve Up is a restaurant game inspired by the Papa's restaurant games on C
 ## Design
 The player and NPC customers share a base class called `Character`. Every character has a name and an outfit. The player can customize their outfit, and each NPC has a preset outfit and a ramen order. 
 
+### WASD Movement and Station Interaction
+- Show one playable chef and one NPC customer, Mei. The chef starts
+  behind the prep counter, and Mei waits at the customer counter.
+- Use W, A, S, and D to move the chef relative to the fixed camera, with the chef facing the 
+  direction of travel, taking alternating steps, swinging its arms, and settling into a standing pose when movement stops.
+- When the chef is close enough to a station, show its available
+  action, such as "E — Start noodles" or "E — Chop green onion."
+  If two stations are in reach, show the nearest one.
+- The chef must be near the correct station to take Mei's order, cook,
+  chop, plate ingredients, or serve the bowl. If mouse controls are
+  still available, they follow the same distance rule.
+- Cooking timers continue while the chef is away. The player must
+  return to the station to lift the noodles or collect the cooked pork.
+- Keep the existing recipe, cooking times, bowl visuals, sound effects,
+  and serving rules.
+
+#### Validation
+- Walk into a counter and confirm the chef stops at its edge.
+- Try using the noodle station from across the room, then walk up
+  to it. The action should work only when the chef is close enough.
+- Start the noodles, walk to the cutting board, and return. Confirm
+  the timer kept running while the chef was away.
+- Complete Mei's order by walking between stations and pressing E.
+
+
 ### Milestone 2 — Sound and Visual Polish 
 - Improve the 3D kitchen with warm lighting, a wood counter, a tiled backsplash, and distinct stove, cutting board, and plating stations.
 - Make the bowl visibly fill as the player adds broth, noodles, pork, and green onion. Keep the order ticket and cooking timers easy to read.

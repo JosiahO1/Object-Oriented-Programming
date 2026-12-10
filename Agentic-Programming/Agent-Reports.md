@@ -141,3 +141,29 @@ The white-bowl reference informed three thin, overlapping chashu slices with bro
 | Retry with the complete order and complete a live-timed mobile-sized round | Accept the bowl and end Round 1 | The retry and live-timed round passed. Chrome recorded no WebGL or JavaScript errors. | Pass |
 
 ### My Review
+
+## WASD Movement and Station Interaction
+
+### Evaluator
+
+Reviewed the movement and station requirements in [Development.md:11](Development.md#L11).
+
+- **Mouse proximity fails.** The keyboard selects the nearest available station within reach, then invokes its control. The canvas forwards mouse clicks to a control that checks only visibility and availability. Station buttons also invoke their gameplay handlers without checking the chef’s position. In a JavaScriptCore smoke check with a simulated document, distant E presses were blocked, while distant station buttons took Mei’s order and started noodles. [Station selection](game.js#L211), [Keyboard interaction](game.js#L252), [Station handlers](game.js#L426), [Canvas clicks](kitchen.js#L724), [Control lookup](kitchen.js#L965), [Station buttons](index.html#L47)
+- **Movement is only approximately camera-relative.** WASD moves along world axes. With the fixed camera’s current angle, W projects about 24° to the right of screen-up. [Movement axes](game.js#L231), [Camera basis](kitchen.js#L34)
+- **The chef stays between the counters.** Movement clamps the chef to the aisle. The smoke check reached both depth boundaries, at `z = 0.26` by the prep counter and `z = -1.03` by Mei’s counter. [Movement bounds](game.js#L45), [Counter geometry](kitchen.js#L285)
+- **Cooking continues away from the station.** Both timers calculate elapsed time independently of the chef’s position. The smoke check reached `7.2 s` and showed **Ready to lift** while the chef was away. [Cooking timers](game.js#L287), [Noodle action](game.js#L435), [Pork actions](game.js#L468)
+
+### Tester
+
+The Tester ran **headless Chrome with software WebGL**. The walk-away test used real browser elapsed time. The keyboard-only order and exact checks used a controlled cooking clock with actual keyboard movement.
+
+| Test | Expected result | Actual result | Status |
+| --- | --- | --- | --- |
+| Press E from across the room at the cutting board | The distant noodle pot stays idle | E did not start noodles from the cutting board | Pass |
+| Click the noodle pot from the same position | The distant noodle pot stays idle | The click started the noodle timer from more than five world units away | Fail |
+| Walk into the prep counter | The chef stops at the aisle edge | The chef stopped at `z = 0.26` | Pass |
+| Walk into Mei’s counter | The chef stops at the aisle edge | The chef stopped at `z = -1.03` | Pass |
+| Start noodles, walk to the cutting board, then return | The timer advances while away. E at the board uses the board. Return to the pot to lift the noodles. | The display went from `0.0 s` to `2.9 s` on arrival and `3.3 s` while still at the board. E chopped at the board. After returning, E lifted correctly cooked noodles. | Pass |
+| Complete Mei’s order using WASD and E | Take the order, prepare and plate the ingredients, and serve an accepted bowl without mouse input | Mei accepted the completed bowl and Round 1 ended using keyboard input only | Pass |
+
+### My Review

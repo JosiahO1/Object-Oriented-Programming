@@ -2,25 +2,55 @@
 
 const KITCHEN_OBJECTS = [
   "customer", "noodle", "broth", "pork", "onion", "noodleTray", "sesame", "bowl",
+  "chef", "entrance", "table1", "table2", "table3",
 ];
 
+const PREP_STATION_X = {
+  noodle: -4.23,
+  noodleTray: -2.82,
+  broth: -1.41,
+  bowl: 0,
+  pork: 1.41,
+  onion: 2.82,
+  sesame: 4.23,
+};
+const PREP_STATION_Z = 1.62;
+const ROOM = { left: -6.75, right: 6.75, back: -9, front: 4.65 };
+const PREP_COUNTER = { x: 0, z: 2.12, width: 10.24, depth: 3.14 };
+const SERVICE_COUNTER = { x: .45, z: -3.72, width: 7.12, depth: 1.19 };
+const ENTRANCE = { x: .06, z: ROOM.back + .07, halfWidth: .89, outsideZ: ROOM.back - .94, lobbyZ: -7.94 };
+const DINING_TABLES = [
+  { id: "table1", x: -3.55, z: -7.23, width: 1.45, depth: 1.12, seat: 0xdc6854, guestSide: 1 },
+  { id: "table2", x: 2.72, z: -7.17, width: 1.45, depth: 1.12, seat: 0x4e9d90, guestSide: -1 },
+  { id: "table3", x: -4.50, z: -4.88, width: 1.24, depth: 1.04, seat: 0x4e9d90, guestSide: 1 },
+];
+const guestSeatX = (table) => table.x + table.guestSide * (table.width / 2 + .42);
+const FLOOR_OBSTACLES = [
+  PREP_COUNTER,
+  SERVICE_COUNTER,
+  ...DINING_TABLES.map((table) => ({ ...table, width: table.width + 1.56 })),
+];
 const KITCHEN_ANCHORS = {
-  customer: [0.85, 3.10, -2.78],
-  noodle: [-3.77, 1.29, 1.91],
-  broth: [-1.55, 1.24, 2.00],
-  pork: [1.97, 1.33, 1.89],
-  onion: [4.11, 1.29, 1.96],
-  noodleTray: [-2.71, 1.21, 3.46],
-  sesame: [3.51, 1.22, 3.46],
-  bowl: [0.57, 1.12, 3.45],
-  noodleSteam: [-3.65, 2.12, 1.20],
-  porkSteam: [1.42, 1.73, 1.15],
+  entrance: [ENTRANCE.x, 2.96, ENTRANCE.z + .23],
+  ...Object.fromEntries(DINING_TABLES.map((table) => [table.id, [table.x, 1.30, table.z + .69]])),
+  ...Object.fromEntries(Object.entries(PREP_STATION_X).map(([station, x]) =>
+    [station, [x, 1.21, PREP_STATION_Z + .82]]
+  )),
+  noodleSteam: [PREP_STATION_X.noodle, 2.12, PREP_STATION_Z],
+  porkSteam: [PREP_STATION_X.pork + .18, 1.73, PREP_STATION_Z],
 };
 
 const LANDING_INGREDIENTS = ["broth", "noodles", "pork", "onion", "sesame"];
 const LANDING_MS = 340;
 const BOWL_SCALE = .52;
 const VERTEX_SIZE = 9;
+const CHEF_HEIGHT_SCALE = 1.28;
+const CHEF_REST = { hip: .72, knee: .41, ankle: .10, shoulder: 1.12, elbow: .94 };
+const CHEF_PARTS = { thigh: 0, shin: 1, shoe: 2, upperArm: 3, forearm: 4 };
+const CHEF_PARTS_PER_SIDE = Object.keys(CHEF_PARTS).length;
+const CHEF_LIMB_COUNT = CHEF_PARTS_PER_SIDE * 2;
+const CHEF_STRIDE = 1.35;
+const CHEF_SETTLE_MS = 140;
 
 const subtract = (a, b) => a.map((value, index) => value - b[index]);
 const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
@@ -30,12 +60,13 @@ const unit = (vector) => {
   return length === 0 ? vector : vector.map((value) => value / length);
 };
 
-const cameraTarget = [0.05, 1.68, 0.55];
+const cameraTarget = [0, 1.71, -2.67];
 const cameraBack = unit([0.24, 0.69, 0.93]);
 const cameraRight = unit(cross([0, 1, 0], cameraBack));
 const cameraUp = cross(cameraBack, cameraRight);
+const cameraGroundUp = unit([cameraUp[0], 0, cameraUp[2]]);
 const keyLight = unit([-0.72, 1, 0.69]);
-const lanternPositions = [[-2.78, 3.21, -3.78], [3.22, 3.21, -3.78]];
+const lanternPositions = [[-3.55, 3.38, -7.38], [2.72, 3.38, -7.38]];
 
 class KitchenMesh {
   constructor() {
@@ -43,7 +74,7 @@ class KitchenMesh {
     this.ingredient = 0;
   }
 
-  surface(points, paint, object = "") {
+  surface(points, paint, object = "", opacity = 1) {
     const normal = unit(cross(subtract(points[1], points[0]), subtract(points[2], points[0])));
     const center = [0, 1, 2].map((axis) =>
       points.reduce((sum, point) => sum + point[axis], 0) / points.length
@@ -67,7 +98,7 @@ class KitchenMesh {
 
     for (let index = 1; index < points.length - 1; index++) {
       for (const point of [points[0], points[index], points[index + 1]]) {
-        this.vertices.push(...point, ...color, id, 1, this.ingredient);
+        this.vertices.push(...point, ...color, id, opacity, this.ingredient);
       }
     }
   }
@@ -90,7 +121,7 @@ class KitchenMesh {
     }
   }
 
-  box(x, y, z, width, height, depth, color, object) {
+  box(x, y, z, width, height, depth, color, object, opacity) {
     const left = x - width / 2;
     const right = x + width / 2;
     const top = y + height / 2;
@@ -103,7 +134,7 @@ class KitchenMesh {
     const g = [left, top, front], h = [right, top, front];
     for (const face of [[c, g, h, d], [e, f, h, g], [a, c, d, b],
                         [b, d, h, f], [a, e, g, c], [a, b, f, e]]) {
-      this.surface(face, color, object);
+      this.surface(face, color, object, opacity);
     }
   }
 
@@ -184,111 +215,204 @@ class KitchenMesh {
   }
 }
 
-function addWoodTop(mesh, x, y, z, width, depth) {
+function addWoodTop(mesh, x, y, z, width, depth, object) {
   const boards = [0xf3d9a8, 0xeccb99, 0xefd3a1, 0xf8e0b3, 0xedce9f];
   const spacing = depth / boards.length;
   for (const [index, color] of boards.entries()) {
     const boardZ = z + (index - 2) * spacing;
-    mesh.box(x, y, boardZ, width, .026, spacing - .012, color);
+    mesh.box(x, y, boardZ, width, .026, spacing - .012, color, object);
     for (let grain = 0; grain < 3; grain++) {
       const offset = (grain - 1) * .24 + Math.cos(index * 1.7 + grain) * .06;
       const length = width * (.16 + .065 * ((index + grain) % 3));
       mesh.box(x + offset * width, y + .014, boardZ + (grain - 1) * spacing * .23,
-        length, .003, .014, grain === 1 ? 0xdfbc87 : 0xd5af7d);
+        length, .003, .014, grain === 1 ? 0xdfbc87 : 0xd5af7d, object);
     }
   }
 }
 
-function buildBacksplash(mesh) {
-  const spacing = .61;
-  const span = spacing * 19;
+function buildBacksplash(mesh, z) {
+  const spacing = .62;
+  const columns = 21;
+  const span = spacing * columns;
   const paints = [0xfff3db, 0xe9e5d3, 0xf9eed9, 0xfff8e6];
-  mesh.box(0, 1.85, -4.47, 11.63, 1.30, .055, 0xb3beb2);
-  for (let row = 0; row < 4; row++) {
+
+  for (let row = 0; row < 3; row++) {
     const stagger = row % 2 / 2;
-    for (let column = 0; column < (stagger ? 20 : 19); column++) {
+    for (let column = 0; column < columns + Math.ceil(stagger); column++) {
       const left = Math.max(0, (column - stagger) * spacing);
       const right = Math.min(span, (column + 1 - stagger) * spacing);
+      if (left - span / 2 < ENTRANCE.x + ENTRANCE.halfWidth
+        && right - span / 2 > ENTRANCE.x - ENTRANCE.halfWidth) continue;
       const x = (left + right - span) / 2;
-      const y = 1.37 + row * .32;
-      const width = right - left - .024;
-      mesh.box(x, y, -4.438, width, .292, .043, paints[(column * 7 + row * 5) % paints.length]);
-      mesh.box(x, y + .12, -4.415, width - .035, .021, .009, 0xfffaeb);
+      const y = 1 + row * .25;
+      mesh.box(x, y, z + .032, right - left - .024, .226, .043, paints[(column * 7 + row * 5) % paints.length]);
     }
   }
-  mesh.box(0, 2.53, -4.414, 11.69, .069, .095, 0x64a69b);
+}
+
+function buildDiningTable(mesh, { id, x, z, width, depth, seat }) {
+  mesh.shadow(x, .024, z, width / 2 + .82, depth * .78, .25);
+  mesh.box(x, 1.03, z, width, .15, depth, 0xdcaa79, id);
+  addWoodTop(mesh, x, 1.116, z, width, depth, id);
+  for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      mesh.box(x + side * (width / 2 - .15), .52, z + end * (depth / 2 - .13), .105, 1, .115, 0x635047, id);
+    }
+    const chairX = x + side * (width / 2 + .42);
+    mesh.box(chairX, .49, z, .58, .13, .59, seat, id);
+    mesh.box(chairX + side * .247, .86, z, .10, .63, .58, seat, id);
+    for (const legX of [-.21, .21]) {
+      for (const legZ of [-.21, .21]) {
+        mesh.box(chairX + legX, .25, z + legZ, .085, .46, .085, 0x5e5049, id);
+      }
+    }
+
+    const placeX = x + side * (width * .24);
+    mesh.cylinder(placeX, 1.15, z, .164, .039, 0xffe9c2, id, 16, .90);
+    mesh.cylinder(placeX, 1.174, z, .123, .018, 0xfff6df, id, 16, .90);
+    mesh.box(placeX + side * .174, 1.144, z, .021, .024, .24, 0xc2674e, id);
+  }
+  mesh.cylinder(x, 1.22, z - .34, .077, .18, 0x4f9a8d, id, 12);
+  mesh.rod([x, 1.29, z - .34], [x + .06, 1.51, z - .33], .016, 0x5e824d, id);
+  mesh.ellipsoid(x + .07, 1.48, z - .33, .071, .034, .035, 0xa0b66d, id);
+}
+
+function buildEntrance(mesh) {
+  const { x, z, halfWidth } = ENTRANCE;
+  const wood = 0x6e5142;
+  const id = "entrance";
+  mesh.box(x, 2.90, z, 1.95, .112, .22, wood, id);
+  mesh.box(x, .032, z, 1.78, .025, .40, 0xd9c39c, id);
+  for (const [index, side] of [-1, 1].entries()) {
+    mesh.box(x + side * (halfWidth + .045), 1.45, z, .104, 2.92, .17, wood, id);
+    mesh.ingredient = index + 1;
+    const middle = x + side * halfWidth / 2;
+    mesh.box(middle, 1.46, z, halfWidth - .07, 2.70, .026, 0x9fd7d7, id, .25);
+    for (const dx of [-.40, .40]) mesh.box(middle + dx, 1.46, z, .057, 2.74, .066, wood, id);
+    for (const y of [.12, .93, 1.83, 2.80]) mesh.box(middle, y, z, halfWidth - .045, .056, .071, wood, id);
+    mesh.box(x + side * .15, 1.35, z + .060, .034, .25, .041, 0xf0ca88, id);
+  }
+  mesh.ingredient = 0;
+
+  const canopy = 0xaa5041;
+  mesh.box(x, 3.22, z - .43, 2.38, .105, 1.06, canopy);
+  for (const dx of [-1.11, 1.11]) mesh.box(x + dx, 3.16, z - .78, .10, .27, .10, 0x79554a);
+  mesh.box(x, 3.11, z - .94, 2.38, .13, .065, 0xc56451);
+}
+
+function buildDiningWall(mesh) {
+  const z = ROOM.back;
+  const wood = 0x806357;
+  const brick = [0xd4a58b, 0xc4947f, 0xe1b197];
+  const sections = [[ROOM.left, ENTRANCE.x - ENTRANCE.halfWidth], [ENTRANCE.x + ENTRANCE.halfWidth, ROOM.right]];
+  for (const [left, right] of sections) {
+    const x = (left + right) / 2, width = right - left;
+    mesh.box(x, .48, z - .085, width, .96, .17, 0xa77564);
+    mesh.box(x, 3.45, z - .085, width, .66, .17, 0xf2e4d0);
+    for (let row = 0; row < 4; row++) {
+      for (let n = 0; n < Math.ceil(width / .67); n++) {
+        const slot = left + .34 + n * .67;
+        const end = Math.min(right - .03, slot + .31);
+        const start = Math.max(left + .03, slot - .31);
+        if (end > start) mesh.box((start + end) / 2, .13 + row * .225, z + .011,
+          end - start, .20, .034, brick[(n + row) % brick.length]);
+      }
+    }
+  }
+  mesh.box(0, 3.76, z + .008, ROOM.right - ROOM.left, .13, .27, wood);
+  buildBacksplash(mesh, z + .035);
+
+  for (const x of [-4.1, -2.11, 2.15, 4.18]) {
+    mesh.box(x, 2.20, z + .071, 1.99, 1.94, .048, 0xc4e6df, "", .34);
+    for (const side of [-1, 1]) mesh.box(x + side * 1.00, 2.2, z + .11, .095, 2.02, .14, wood);
+    for (const y of [1.24, 2.12, 3.17]) mesh.box(x, y, z + .105, 2.06, .067, .13, wood);
+    mesh.box(x, 2.20, z + .118, .045, 1.96, .11, 0x997a64);
+    mesh.box(x, 1.19, z + .15, 2.06, .082, .23, 0xe8c897);
+  }
+  for (const x of [ROOM.left + .06, -5.25, -1.02, 1.14, 5.32, ROOM.right - .06]) {
+    mesh.box(x, 2.14, z + .05, .145, 2.15, .13, wood);
+  }
+  for (const [x, width] of [[-5.91, 1.66], [-.99, .33], [1.07, .25], [5.96, 1.55]]) {
+    mesh.box(x, 2.09, z - .04, width, 2.26, .17, 0xe4c3ab);
+  }
+  buildEntrance(mesh);
+}
+
+function buildEntryGarden(mesh) {
+  const back = ROOM.back;
+  mesh.box(0, -.22, back - 1.61, 13.42, .36, 3.18, 0x8aab76);
+  mesh.box(ENTRANCE.x, -.026, back - 1.57, 2.32, .066, 3.12, 0xcac3ab);
+  for (const x of [-4.74, -2.64, 2.69, 4.80]) {
+    mesh.box(x, .17, back - .58, 1.68, .37, .55, 0xba886a);
+    mesh.box(x, .36, back - .58, 1.58, .039, .47, 0x756044);
+    for (let n = -2; n <= 2; n++) {
+      const height = n % 2 === 0 ? .43 : .34;
+      mesh.ellipsoid(x + n * .276, .37 + height * .59, back - .59, .23, height, .23,
+        n % 2 === 0 ? 0x7f9f62 : 0x628754);
+    }
+  }
+  for (const x of [-1.53, 1.63]) {
+    mesh.cylinder(x, .16, back - 1.75, .205, .33, 0xc77a5f, "", 16);
+    mesh.ellipsoid(x, .49, back - 1.75, .22, .32, .22, 0x648d58);
+  }
 }
 
 function buildRoom(mesh) {
   const box = mesh.box.bind(mesh);
   const cylinder = mesh.cylinder.bind(mesh);
-  box(0, -.22, -.27, 11.8, .44, 9.05, 0x8bb9ac);
-  for (let row = 0; row < 9; row++) {
-    for (let col = 0; col < 12; col++) {
-      const paint = (row + col) % 2 === 0 ? 0xfcf1dd : 0xcce6da;
-      box((col - 5.5) * .97, .008, row - 4.25, .95, .024, .98, paint);
+  const width = ROOM.right - ROOM.left;
+  const depth = ROOM.front - ROOM.back;
+  const middle = (ROOM.back + ROOM.front) / 2;
+  box(0, -.22, middle, width, .44, depth, 0x8bb9ac);
+  const tileSize = .9;
+  for (let row = 0; row < Math.ceil(depth / tileSize); row++) {
+    const tileDepth = Math.min(tileSize, depth - row * tileSize);
+    const z = ROOM.back + row * tileSize + tileDepth / 2;
+    for (let column = 0; column < width / tileSize; column++) {
+      const paint = (row + column) % 2 === 0 ? 0xfcf1dd : 0xcce6da;
+      box(ROOM.left + (column + .5) * tileSize, .008, z, tileSize - .023, .024, tileDepth - .023, paint);
     }
   }
 
-  mesh.shadow(.42, .025, -1.85, 4.1, 1.45, .26);
-  mesh.shadow(.12, .027, 2.25, 5.65, 1.98, .28);
-
-  box(0, 1.86, -4.62, 11.75, 3.76, .25, 0xf7f1dd);
-  box(0, .62, -4.47, 11.59, 1.25, .11, 0x3f9b90);
-  box(0, 1.28, -4.41, 11.69, .12, .12, 0xb7dfca);
-  box(0, 3.69, -4.43, 11.77, .21, .24, 0x468d84);
-  box(-5.75, 1.57, -3.06, .24, 3.15, 2.96, 0xf5e3c9);
-  box(-5.60, .57, -3.04, .08, 1.14, 2.94, 0x5aa99b);
-  buildBacksplash(mesh);
-  for (const x of [-5.64, -2.12, 2.70, 5.72]) {
-    box(x, 1.88, -4.39, .16, 3.57, .16, 0x94c4b1);
+  buildEntryGarden(mesh);
+  buildDiningWall(mesh);
+  box(ROOM.left - .08, .47, -5.68, .16, .94, 6.64, 0xca9a81);
+  box(ROOM.left - .02, 3.17, -5.68, .22, .16, 6.65, 0x806357);
+  for (const z of [-7.94, -5.73, -3.51]) {
+    box(ROOM.left - .02, 2.01, z, .045, 2.06, 2.15, 0xc4e6df, "", .35);
+    box(ROOM.left + .026, 1.01, z, .15, .075, 2.17, 0xe2c097);
+    box(ROOM.left + .023, 2.03, z, .11, .065, 2.21, 0x806357);
+    box(ROOM.left + .021, 2.03, z + 1.09, .13, 2.24, .088, 0x806357);
+  }
+  // The near walls are cut away so the chef and every station stay visible.
+  box(ROOM.left - .04, .17, 1.16, .14, .34, 6.98, 0x73a79b);
+  box(ROOM.right + .04, .17, middle, .14, .34, depth, 0x73a79b);
+  box(0, .13, ROOM.front + .032, width, .26, .11, 0x73a79b);
+  for (const x of [ROOM.left, ROOM.right]) {
+    box(x, .43, ROOM.front, .23, .86, .23, 0x509386);
+    box(x, .86, ROOM.front, .25, .085, .25, 0xeaca99);
   }
 
-  // Shelves and dishes behind the customer.
-  for (const y of [1.76, 2.54]) {
-    box(-3.84, y, -4.12, 2.63, .13, .58, 0xc78d6c);
-    for (let index = 0; index < 4; index++) {
-      const x = -4.79 + index * .62;
-      const color = [0xf2d080, 0xe86b56, 0xfff8df, 0x55a696][index];
-      cylinder(x, y + .17, -4.05, .19, .20, color, "", 16);
-      cylinder(x, y + .29, -4.05, .2, .04, 0xfff4d9, "", 16);
-    }
-  }
-  box(4.19, 2.26, -4.42, 2.17, 1.47, .10, 0x478c82);
-  for (let index = 0; index < 3; index++) {
-    const x = 3.55 + index * .64;
-    box(x, 2.28, -4.35, .48, 1.20, .05, 0xfff1cb);
-    for (const offset of [.30, 0, -.29]) {
-      box(x, 2.26 + offset, -4.31, .26, .039, .025, 0xc65f51);
-    }
-  }
-
-  // Hanging cloth and lanterns use the same world depth as the walls.
-  box(.16, 3.22, -4.32, 3.91, .07, .10, 0x286e66);
-  for (let index = 0; index < 4; index++) {
-    const x = -1.29 + index * .96;
-    box(x, 2.81, -4.31, .9, .75, .08, 0xd64f45);
-    box(x, 2.46, -4.25, .9, .07, .035, 0xf9ddae);
-  }
-  // A cream stripe on each curtain panel catches the daylight.
-  for (let index = 0; index < 4; index++) {
-    box(-1.29 + index * .96, 2.56, -4.256, .90, .045, .026, 0xffe8bd);
-  }
+  for (const table of DINING_TABLES) buildDiningTable(mesh, table);
   for (const [x, y, z] of lanternPositions) {
-    cylinder(x, y + .28, z, .032, .37, 0x347c72);
-    mesh.ellipsoid(x, y, z, .27, .28, .27, 0xfff3cc);
-    for (const offset of [-.19, .18]) cylinder(x, y + offset, z, .215, .038, 0xe88a69, "", 20);
-    cylinder(x, y, z, .272, .018, 0xf5c27e, "", 24);
+    box(x, y + .34, (z + ROOM.back) / 2, .105, .12, z - ROOM.back, 0x548879);
+    cylinder(x, y + .225, z, .032, .22, 0x347c72);
+    mesh.ellipsoid(x, y, z, .26, .25, .26, 0xffe5ab);
+    cylinder(x, y, z, .263, .022, 0xeaa663, "", 24);
   }
+
+  mesh.shadow(.49, .025, SERVICE_COUNTER.z + .09, 4.04, 1.30, .26);
+  mesh.shadow(.12, .027, PREP_COUNTER.z + .13, 5.65, 1.98, .28);
 
   // Customer counter and the kitchen island.
-  box(.45, .54, -1.92, 6.9, 1.01, .99, 0x5ea89b);
-  box(.45, 1.10, -1.92, 7.12, .20, 1.19, 0xe9c495);
-  addWoodTop(mesh, .45, 1.198, -1.92, 7.10, 1.17);
-  box(.45, .76, -1.40, 6.68, .06, .06, 0xacd6bb);
+  const service = SERVICE_COUNTER;
+  box(service.x, .54, service.z, service.width - .22, 1.01, service.depth - .20, 0x5ea89b);
+  box(service.x, 1.10, service.z, service.width, .20, service.depth, 0xe9c495);
+  addWoodTop(mesh, service.x, 1.198, service.z, service.width - .02, service.depth - .02);
+  box(service.x, .76, service.z + .52, service.width - .44, .06, .06, 0xacd6bb);
   box(0, .55, 2.13, 9.97, 1.01, 2.88, 0x4c9f93);
   box(0, .16, 2.17, 10.14, .17, 2.90, 0x407f78);
-  box(0, 1.09, 2.12, 10.24, .26, 3.14, 0xe8c392);
+  box(PREP_COUNTER.x, 1.09, PREP_COUNTER.z, PREP_COUNTER.width, .26, PREP_COUNTER.depth, 0xe8c392);
   addWoodTop(mesh, 0, 1.225, 2.12, 10.20, 3.10);
   box(0, 1.175, 3.694, 10.18, .023, .023, 0xfff0c8);
   for (let index = 0; index < 5; index++) {
@@ -297,23 +421,20 @@ function buildRoom(mesh) {
     box(x, .81, 3.63, .36, .053, .047, 0xf8dba9);
   }
   for (const x of [-4.92, 4.92]) box(x, .56, 3.60, .10, .74, .07, 0x4b9088);
-  for (const x of [-4.26, 4.56]) {
-    cylinder(x, .44, -1.95, .39, .16, 0xe96d5e);
-    cylinder(x, .22, -1.95, .12, .39, 0x519b8e);
-    cylinder(x, .06, -1.95, .34, .09, 0xd77865);
-  }
+
 }
 
 function buildCustomer(mesh, state) {
-  const x = .85, z = -2.78, id = "customer";
-  const jacket = 0x76864f, skin = 0xe4a87d, hair = 0x422b2b;
-  for (const side of [-1, 1]) {
-    const leg = x + side * .17;
-    mesh.box(leg, .51, z, .28, .90, .32, 0x473e3b, id);
-    mesh.box(leg, .13, z + .09, .30, .19, .51, 0x573634, id);
+  const id = "customer";
+  const first = mesh.vertices.length;
+  const x = 0, z = 0;
+  const jacket = state.guestJacket, skin = 0xe4a87d, hair = 0x422b2b;
+  for (const [index, side] of [-1, 1].entries()) {
+    mesh.ingredient = state.guestSeated ? 0 : index + 3;
     mesh.rod([x + side * .37, 1.72, z], [x + side * .50, 1.23, z + .29], .13, jacket, id);
     mesh.ellipsoid(x + side * .51, 1.19, z + .31, .12, .13, .11, skin, id);
   }
+  mesh.ingredient = 0;
   mesh.lathe(x, z, [[.26, .92], [.39, 1.13], [.44, 1.67], [.30, 1.86], [0, 1.89]], jacket, id, 16, .66);
   mesh.box(x, 1.48, z + .281, .085, .55, .04, 0xd6c79b, id);
   mesh.cylinder(x, 1.92, z, .15, .32, skin, id);
@@ -326,6 +447,106 @@ function buildCustomer(mesh, state) {
     mesh.ellipsoid(x + side * .195, 2.23, z + .326, .047, .028, .024, 0xca7969, id);
   }
   mesh.ellipsoid(x, 2.17, z + .38, state.served ? .080 : .048, .027, .016, 0x914e43, id);
+  const seated = state.guestSeated;
+  if (seated) {
+    for (let offset = first + 1; offset < mesh.vertices.length; offset += VERTEX_SIZE) mesh.vertices[offset] -= .37;
+  }
+  for (const [index, side] of [-1, 1].entries()) {
+    const leg = side * .17;
+    mesh.ingredient = seated ? 0 : index + 1;
+    if (seated) {
+      mesh.rod([leg, .60, -.03], [leg, .59, .36], .119, 0x473e3b, id);
+      mesh.rod([leg, .59, .36], [leg, .17, .37], .109, 0x473e3b, id);
+    } else {
+      mesh.box(leg, .51, 0, .28, .90, .32, 0x473e3b, id);
+    }
+    mesh.box(leg, .13, seated ? .45 : .09, .30, .19, .39, 0x573634, id);
+  }
+  mesh.ingredient = 0;
+}
+
+function buildChef(mesh) {
+  const id = "chef";
+  const apron = 0xb34136, shirt = 0xfff1d5, skin = 0xc88a61;
+  const firstVertex = mesh.vertices.length;
+  for (const [index, side] of [-1, 1].entries()) {
+    const part = index * CHEF_PARTS_PER_SIDE + 1;
+    const { hip, knee, ankle, shoulder, elbow } = CHEF_REST;
+    mesh.ingredient = part + CHEF_PARTS.thigh;
+    mesh.box(side * .12, (hip + knee) / 2, 0, .17, hip - knee + .04, .22, 0x293f43, id);
+    mesh.ingredient = part + CHEF_PARTS.shin;
+    mesh.box(side * .12, (knee + ankle) / 2, 0, .15, knee - ankle + .04, .19, 0x293f43, id);
+    mesh.ingredient = part + CHEF_PARTS.shoe;
+    mesh.box(side * .12, .09, .058, .20, .14, .32, 0x273333, id);
+    mesh.ingredient = part + CHEF_PARTS.upperArm;
+    mesh.rod([side * .24, shoulder, 0], [side * .29, elbow - .02, 0], .082, shirt, id);
+    mesh.ingredient = part + CHEF_PARTS.forearm;
+    mesh.rod([side * .29, elbow + .025, 0], [side * .31, .82, .025], .067, shirt, id);
+    mesh.ellipsoid(side * .31, .77, .034, .065, .080, .064, skin, id);
+  }
+  mesh.ingredient = 0;
+  mesh.lathe(0, 0, [[.20, .57], [.25, 1.08], [.19, 1.21], [0, 1.24]], shirt, id, 16, .67);
+  mesh.box(0, .81, .146, .36, .46, .066, apron, id);
+  mesh.box(0, .82, 0, .41, .052, .34, apron, id);
+  for (const side of [-1, 1]) {
+    mesh.box(side * .117, 1.08, .155, .044, .21, .035, apron, id);
+    mesh.ellipsoid(side * .083, 1.49, .21, .024, .032, .019, 0x312426, id);
+  }
+  mesh.ellipsoid(0, 1.46, -.025, .228, .257, .204, 0x46312e, id);
+  mesh.ellipsoid(0, 1.43, .041, .208, .222, .188, skin, id);
+  mesh.cylinder(0, 1.64, 0, .232, .115, 0xf9e7c5, id, 16, .84);
+  mesh.cylinder(0, 1.655, 0, .235, .041, apron, id, 16, .84);
+  mesh.ellipsoid(0, 1.78, 0, .26, .153, .224, shirt, id);
+  // Keep the chef's face visible behind the cookware from the fixed camera.
+  for (let y = firstVertex + 1; y < mesh.vertices.length; y += VERTEX_SIZE) {
+    mesh.vertices[y] *= CHEF_HEIGHT_SCALE;
+  }
+}
+
+function chefPose(travel, weight, transforms, holdingBowl = false) {
+  const phase = (travel / CHEF_STRIDE) % 1;
+  const bodyOffset = weight * (-.095 + .075 * Math.sin(phase * 2 * Math.PI) ** 2);
+  const hip = CHEF_REST.hip * CHEF_HEIGHT_SCALE + bodyOffset;
+  const shoulder = CHEF_REST.shoulder * CHEF_HEIGHT_SCALE + bodyOffset;
+  const legLength = (CHEF_REST.hip - CHEF_REST.knee) * CHEF_HEIGHT_SCALE;
+  const armLength = (CHEF_REST.shoulder - CHEF_REST.elbow) * CHEF_HEIGHT_SCALE;
+
+  const place = (part, restHeight, y, z, angle) => {
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const restY = restHeight * CHEF_HEIGHT_SCALE;
+    transforms.set([y - restY * cos, z - restY * sin, cos, sin], part * 4);
+  };
+
+  for (let side = 0; side < 2; side++) {
+    const part = side * CHEF_PARTS_PER_SIDE;
+    const step = (phase + side * .5) % 1;
+    const stance = .56;
+    const swing = Math.max(0, (step - stance) / (1 - stance));
+    const halfStep = CHEF_STRIDE * stance / 2;
+    // The foot moves backward at ground speed during stance, then arcs forward.
+    const ankleZ = weight * (step < stance
+      ? halfStep - step * CHEF_STRIDE
+      : -halfStep + 2 * halfStep * swing ** 2 * (3 - 2 * swing));
+    const ankleY = CHEF_REST.ankle * CHEF_HEIGHT_SCALE + weight * .15 * Math.sin(Math.PI * swing);
+    const drop = hip - ankleY;
+    const reach = Math.hypot(drop, ankleZ);
+    const halfReach = Math.min(reach / 2, legLength);
+    const kneeBend = Math.sqrt(legLength ** 2 - halfReach ** 2);
+    const kneeY = hip - (drop * halfReach - ankleZ * kneeBend) / reach;
+    const kneeZ = (ankleZ * halfReach + drop * kneeBend) / reach;
+    place(part + CHEF_PARTS.thigh, CHEF_REST.hip, hip, 0, Math.atan2(-kneeZ, hip - kneeY));
+    place(part + CHEF_PARTS.shin, CHEF_REST.knee, kneeY, kneeZ, Math.atan2(kneeZ - ankleZ, kneeY - ankleY));
+    place(part + CHEF_PARTS.shoe, CHEF_REST.ankle, ankleY, ankleZ, 0);
+
+    const swingDirection = Math.cos(step * 2 * Math.PI);
+    const armAngle = holdingBowl ? -.48 : weight * .45 * swingDirection;
+    const elbowY = shoulder - armLength * Math.cos(armAngle);
+    const elbowZ = -armLength * Math.sin(armAngle);
+    const elbowAngle = holdingBowl ? -1.38 : armAngle - weight * (.13 + .15 * Math.max(0, -swingDirection));
+    place(part + CHEF_PARTS.upperArm, CHEF_REST.shoulder, shoulder, 0, armAngle);
+    place(part + CHEF_PARTS.forearm, CHEF_REST.elbow, elbowY, elbowZ, elbowAngle);
+  }
+  return bodyOffset;
 }
 
 function addNoodles(mesh, x, y, z, id, scale = 1, color = 0xffd16f) {
@@ -384,69 +605,75 @@ function addOnion(mesh, x, y, z, id, chops, scale = 1) {
 }
 
 function buildStations(mesh, state) {
+  const z = PREP_STATION_Z;
   const stove = (x, id, cooking = false) => {
-    mesh.shadow(x + .12, 1.246, 1.30, 1.14, .74);
-    mesh.box(x, 1.31, 1.23, 1.85, .16, 1.09, 0x425c59, id);
-    mesh.box(x, 1.40, 1.20, 1.67, .065, .90, 0x7c9791, id);
-    mesh.box(x, 1.36, 1.78, 1.59, .025, .035, 0xc2d2c5, id);
-    mesh.box(x + .57, 1.311, 1.80, .21, .064, .055, 0x304f4b, id);
-    mesh.box(x - .53, 1.315, 1.802, .102, .055, .035, cooking ? 0xff9853 : 0x8ba39b, id);
+    mesh.shadow(x + .06, 1.246, z + .1, .76, .69);
+    mesh.box(x, 1.31, z, 1.29, .16, 1.09, 0x425c59, id);
+    mesh.box(x, 1.40, z, 1.18, .065, .90, 0x7c9791, id);
+    mesh.box(x, 1.36, z + .55, 1.14, .025, .035, 0xc2d2c5, id);
+    mesh.box(x + .41, 1.311, z + .57, .16, .064, .055, 0x304f4b, id);
+    mesh.box(x - .39, 1.315, z + .57, .082, .055, .035, cooking ? 0xff9853 : 0x8ba39b, id);
   };
 
-  stove(-3.65, "noodle", state.noodleCooking);
-  mesh.cylinder(-3.65, 1.465, 1.20, .63, .09, 0x395552, "noodle");
-  mesh.cylinder(-3.65, 1.506, 1.20, .572, .018, state.noodleCooking ? 0xff9a52 : 0x65837c, "noodle");
-  mesh.lathe(-3.65, 1.20, [[.47, 1.47], [.52, 1.55], [.55, 2.00], [.59, 2.02],
-    [.59, 2.08], [.52, 2.08], [.49, 1.59], [0, 1.59]], 0x35a999, "noodle");
-  mesh.lathe(-3.65, 1.20, [[.586, 2.046], [.593, 2.082], [.521, 2.084]], 0xc0ebd4, "noodle");
-  mesh.cylinder(-3.65, 1.924, 1.20, .51, .036, 0x80c7b7, "noodle");
-  mesh.box(-4.26, 1.93, 1.20, .34, .09, .23, 0x345b56, "noodle");
-  mesh.box(-3.04, 1.93, 1.20, .34, .09, .23, 0x345b56, "noodle");
+  const noodle = PREP_STATION_X.noodle;
+  stove(noodle, "noodle", state.noodleCooking);
+  mesh.cylinder(noodle, 1.465, z, .59, .09, 0x395552, "noodle");
+  mesh.cylinder(noodle, 1.506, z, .544, .018, state.noodleCooking ? 0xff9a52 : 0x65837c, "noodle");
+  mesh.lathe(noodle, z, [[.45, 1.47], [.49, 1.55], [.52, 2.00], [.55, 2.02],
+    [.55, 2.08], [.49, 2.08], [.46, 1.59], [0, 1.59]], 0x35a999, "noodle");
+  mesh.lathe(noodle, z, [[.546, 2.046], [.553, 2.082], [.491, 2.084]], 0xc0ebd4, "noodle");
+  mesh.cylinder(noodle, 1.924, z, .48, .036, 0x80c7b7, "noodle");
+  for (const side of [-1, 1]) {
+    mesh.box(noodle + side * .557, 1.93, z, .19, .09, .23, 0x345b56, "noodle");
+  }
   if (state.noodleCooking) {
-    addNoodles(mesh, -3.65, 1.978, 1.20, "noodle", .95);
-    for (const [x, z, size] of [[-.29, .15, .062], [.14, -.22, .076], [.29, .10, .049]]) {
-      mesh.ellipsoid(-3.65 + x, 1.984 + size * .3, 1.20 + z, size, size * .58, size,
-        0xb6d1b6, "noodle");
+    addNoodles(mesh, noodle, 1.978, z, "noodle", .95);
+    for (const [dx, dz, size] of [[-.29, .15, .062], [.14, -.22, .076], [.29, .10, .049]]) {
+      mesh.ellipsoid(noodle + dx, 1.984 + size * .3, z + dz, size, size * .58, size, 0xb6d1b6, "noodle");
     }
   }
 
-  stove(-1.23, "broth");
-  mesh.lathe(-1.23, 1.20, [[.41, 1.44], [.52, 1.55], [.50, 1.89], [.54, 1.96],
+  const broth = PREP_STATION_X.broth;
+  stove(broth, "broth");
+  mesh.lathe(broth, z, [[.41, 1.44], [.52, 1.55], [.50, 1.89], [.54, 1.96],
     [.47, 1.985], [.43, 1.60], [0, 1.60]], 0xdb6655, "broth");
-  mesh.cylinder(-1.23, 1.91, 1.20, .455, .036, state.brothSelected ? 0xe8ad59 : 0xbd884f, "broth");
-  mesh.rod([-1.30, 1.96, 1.26], [-.845, 2.29, .90], .046, 0xe1c7a2, "broth");
-  mesh.ellipsoid(-1.32, 1.954, 1.27, .13, .062, .10, 0xe1c7a2, "broth");
+  mesh.cylinder(broth, 1.91, z, .455, .036, state.brothSelected ? 0xe8ad59 : 0xbd884f, "broth");
+  mesh.rod([broth - .07, 1.96, z + .06], [broth + .385, 2.29, z - .30], .046, 0xe1c7a2, "broth");
+  mesh.ellipsoid(broth - .09, 1.954, z + .07, .13, .062, .10, 0xe1c7a2, "broth");
 
-  stove(1.15, "pork", state.pork === "cooking");
-  mesh.box(1.15, 1.49, 1.19, 1.47, .16, .83, 0x3c5b55, "pork");
+  const pork = PREP_STATION_X.pork;
+  stove(pork, "pork", state.pork === "cooking");
+  mesh.box(pork, 1.49, z, 1.13, .16, .83, 0x3c5b55, "pork");
   for (let index = 0; index < 6; index++) {
-    mesh.box(1.15, 1.59, .87 + index * .123, 1.39, .047, .065,
+    mesh.box(pork, 1.59, z - .33 + index * .123, 1.04, .047, .065,
       state.pork === "cooking" ? 0xba7158 : 0x89aaa0, "pork");
   }
-  const porkReady = state.pork === "ready" || state.pork === "plated";
-  if (state.pork !== "plated") addPork(mesh, 1.15, 1.68, 1.17, "pork", 1.12, porkReady);
+  if (state.pork !== "plated") addPork(mesh, pork, 1.68, z, "pork", 1.02, state.pork === "ready");
 
-  mesh.shadow(3.67, 1.246, 1.28, 1.13, .74);
-  mesh.box(3.57, 1.31, 1.21, 1.75, .145, 1.03, 0xb9845e, "onion");
-  mesh.box(3.57, 1.391, 1.21, 1.62, .03, .93, 0xf0cc91, "onion");
-  for (const z of [.81, 1.61]) mesh.box(3.57, 1.408, z, 1.45, .008, .028, 0xca9f6c, "onion");
-  for (const x of [2.86, 4.28]) mesh.box(x, 1.408, 1.21, .028, .008, .80, 0xca9f6c, "onion");
-  if (!state.onionPlated) addOnion(mesh, 3.48, 1.45, 1.33, "onion", state.chops);
-  mesh.box(3.71, 1.47, .93, .48, .11, .15, 0xc5d5cd, "onion");
-  mesh.box(4.07, 1.47, .93, .25, .087, .093, 0x58382d, "onion");
+  const onion = PREP_STATION_X.onion;
+  mesh.shadow(onion + .06, 1.246, z + .07, .77, .65);
+  mesh.box(onion, 1.31, z, 1.26, .145, 1.03, 0xb9845e, "onion");
+  mesh.box(onion, 1.391, z, 1.14, .03, .93, 0xf0cc91, "onion");
+  for (const offset of [-.40, .40]) mesh.box(onion, 1.408, z + offset, 1.02, .008, .028, 0xca9f6c, "onion");
+  for (const offset of [-.50, .50]) mesh.box(onion + offset, 1.408, z, .028, .008, .80, 0xca9f6c, "onion");
+  if (!state.onionPlated) addOnion(mesh, onion - .08, 1.45, z + .12, "onion", state.chops);
+  mesh.box(onion + .07, 1.47, z - .28, .34, .11, .15, 0xc5d5cd, "onion");
+  mesh.box(onion + .34, 1.47, z - .28, .19, .087, .093, 0x58382d, "onion");
 
-  mesh.shadow(-2.63, 1.246, 2.81, .87, .54);
-  mesh.box(-2.71, 1.275, 2.77, 1.43, .075, .79, 0xcc6756, "noodleTray");
-  mesh.box(-2.71, 1.319, 2.77, 1.26, .018, .64, 0xf7dcc2, "noodleTray");
+  const tray = PREP_STATION_X.noodleTray;
+  mesh.shadow(tray + .06, 1.246, z + .04, .70, .54);
+  mesh.box(tray, 1.275, z, 1.18, .075, .79, 0xcc6756, "noodleTray");
+  mesh.box(tray, 1.319, z, 1.04, .018, .64, 0xf7dcc2, "noodleTray");
   if (state.noodleResult && !state.noodlesPlated) {
     const noodleColor = state.noodleResult === "Overcooked" ? 0xd59c54 : 0xffd16f;
-    addNoodles(mesh, -2.71, 1.37, 2.77, "noodleTray", 1.08, noodleColor);
+    addNoodles(mesh, tray, 1.37, z, "noodleTray", 1.08, noodleColor);
   }
 
-  mesh.shadow(3.51, 1.246, 2.82, .39, .33);
-  mesh.cylinder(3.42, 1.48, 2.77, .235, .48, 0xefc981, "sesame", 16);
-  mesh.cylinder(3.42, 1.53, 2.77, .244, .16, 0xffebc5, "sesame", 16);
-  mesh.cylinder(3.42, 1.75, 2.77, .244, .10, 0xd75b4d, "sesame", 16);
+  const sesame = PREP_STATION_X.sesame;
+  mesh.shadow(sesame + .09, 1.246, z + .05, .39, .33);
+  mesh.cylinder(sesame, 1.48, z, .235, .48, 0xefc981, "sesame", 16);
+  mesh.cylinder(sesame, 1.53, z, .244, .16, 0xffebc5, "sesame", 16);
+  mesh.cylinder(sesame, 1.75, z, .244, .10, 0xd75b4d, "sesame", 16);
 }
 
 function addBowlNoodles(mesh, x, surfaceY, z, id) {
@@ -588,14 +815,16 @@ function addGlossyBroth(mesh, x, surfaceY, z, id) {
 }
 
 function buildBowl(mesh, state) {
-  const x = state.served ? .85 : .57, z = state.served ? -1.92 : 2.74;
-  const y = state.served ? 1.205 : 1.235;
+  const table = state.served ? DINING_TABLES[state.guestTable] : null;
+  const x = table ? table.x + table.guestSide * table.width * .24 : state.carrying ? 0 : PREP_STATION_X.bowl;
+  const z = table ? table.z : state.carrying ? .57 : PREP_STATION_Z;
+  const y = table ? 1.127 : state.carrying ? 1.07 : 1.235;
   const id = "bowl";
   const firstVertex = mesh.vertices.length;
   const ring = (profile, color) => {
     mesh.lathe(x, z, profile.map(([radius, height]) => [radius * 1.5, y + height * 1.15]), color, id, 40);
   };
-  if (!state.served) {
+  if (!state.served && !state.carrying) {
     mesh.shadow(x + .18, y + .012, z + .10, 1.51, 1.19, .33);
     mesh.box(x, y + .026, z, 2.53, .052, 1.93, 0x388778, id);
     mesh.box(x, y + .057, z, 2.44, .018, 1.85, 0x72b7a6, id);
@@ -647,10 +876,11 @@ function buildBowl(mesh, state) {
 
 function buildKitchen(state) {
   const mesh = new KitchenMesh();
-  buildRoom(mesh);
   buildCustomer(mesh, state);
+  buildRoom(mesh);
   buildStations(mesh, state);
   buildBowl(mesh, state);
+  buildChef(mesh);
   return new Float32Array(mesh.vertices);
 }
 
@@ -671,6 +901,21 @@ class KitchenScene {
     this.getControl = getControl;
     this.hovered = "";
     this.active = "";
+    this.nearby = "";
+    this.chef = null;
+    this.chefFacing = [0, 1];
+    this.guest = { x: ENTRANCE.x, z: ENTRANCE.outsideZ };
+    this.guestFacing = [0, 1];
+    this.guestTravel = 0;
+    this.guestSwing = 0;
+    this.doorOpen = 0;
+    this.doorFrame = null;
+    this.carrying = false;
+    this.chefTravel = 0;
+    this.chefWalkWeight = 0;
+    this.chefSettleFrame = null;
+    this.chefTransforms = new Float32Array(CHEF_LIMB_COUNT * 4);
+    this.chefBodyOffset = chefPose(0, 0, this.chefTransforms);
     this.stateKey = "";
     this.pixel = new Uint8Array(4);
     this.steam = canvas.parentElement.querySelectorAll(".steam");
@@ -690,9 +935,7 @@ class KitchenScene {
       });
       canvas.addEventListener("pointerleave", () => this.updateHover(""));
       canvas.addEventListener("click", (event) => {
-        const object = this.objectAt(event);
-        if (object) this.setActive(object);
-        this.controlFor(object)?.click();
+        this.controlFor(this.objectAt(event))?.click();
       });
     } else {
       document.getElementById("graphics-error").hidden = false;
@@ -716,6 +959,15 @@ class KitchenScene {
       uniform vec3 up;
       uniform vec3 back;
       uniform vec2 viewScale;
+      uniform vec2 chefPosition;
+      uniform vec2 chefFacing;
+      uniform vec2 guestPosition;
+      uniform vec2 guestFacing;
+      uniform float guestSwing;
+      uniform float doorOpen;
+      uniform bool carrying;
+      uniform vec4 chefRig[${CHEF_LIMB_COUNT}];
+      uniform float chefBodyOffset;
       uniform float landing[5];
       uniform bool picking;
       varying vec3 color;
@@ -723,12 +975,49 @@ class KitchenScene {
       varying float alpha;
       void main() {
         vec3 point = position - target;
-        if (!picking) {
+        if (objectId == ${KITCHEN_OBJECTS.indexOf("chef") + 1}.0) {
+          vec3 local = position;
+          if (ingredient > 0.0) {
+            vec4 joint = chefRig[int(ingredient) - 1];
+            local.yz = vec2(local.y * joint.z - local.z * joint.w,
+                            local.y * joint.w + local.z * joint.z) + joint.xy;
+          } else {
+            local.y += chefBodyOffset;
+          }
+          point = vec3(local.x * chefFacing.y + local.z * chefFacing.x + chefPosition.x,
+                       local.y,
+                       local.z * chefFacing.y - local.x * chefFacing.x + chefPosition.y) - target;
+        } else if (objectId == ${KITCHEN_OBJECTS.indexOf("customer") + 1}.0) {
+          vec3 local = position;
+          if (ingredient > 0.0) {
+            bool arm = ingredient > 2.0;
+            float pivot = arm ? 1.72 : .94;
+            float side = (ingredient == 1.0 || ingredient == 4.0) ? -1.0 : 1.0;
+            float angle = guestSwing * side * (arm ? .30 : .38);
+            float y = local.y - pivot;
+            local.yz = vec2(pivot + y * cos(angle) - local.z * sin(angle),
+                            y * sin(angle) + local.z * cos(angle));
+          }
+          point = vec3(local.x * guestFacing.y + local.z * guestFacing.x + guestPosition.x,
+                       local.y,
+                       local.z * guestFacing.y - local.x * guestFacing.x + guestPosition.y) - target;
+        } else if (objectId == ${KITCHEN_OBJECTS.indexOf("entrance") + 1}.0 && ingredient > 0.0) {
+          float side = ingredient == 1.0 ? -1.0 : 1.0;
+          vec2 hinge = vec2(${ENTRANCE.x} + side * ${ENTRANCE.halfWidth}, ${ENTRANCE.z});
+          vec2 relative = position.xz - hinge;
+          float angle = side * 1.48 * doorOpen;
+          point.xz = hinge + vec2(relative.x * cos(angle) - relative.y * sin(angle),
+                                  relative.x * sin(angle) + relative.y * cos(angle)) - target.xz;
+        } else if (!picking) {
           if (ingredient == 1.0) point.y += landing[0];
           if (ingredient == 2.0) point.y += landing[1];
           if (ingredient == 3.0) point.y += landing[2];
           if (ingredient == 4.0) point.y += landing[3];
           if (ingredient == 5.0) point.y += landing[4];
+        }
+        if (carrying && objectId == ${KITCHEN_OBJECTS.indexOf("bowl") + 1}.0) {
+          point.xz = vec2(position.x * chefFacing.y + position.z * chefFacing.x,
+                          position.z * chefFacing.y - position.x * chefFacing.x) + chefPosition - target.xz;
         }
         gl_Position = vec4(dot(point, right) * viewScale.x, dot(point, up) * viewScale.y,
                            -dot(point, back) / 20.0, 1.0);
@@ -745,7 +1034,7 @@ class KitchenScene {
       varying float alpha;
       void main() {
         if (picking) {
-          if (alpha < 1.0) discard;
+          if (alpha < 1.0 && pick < 0.5) discard;
           gl_FragColor = vec4(pick / 255.0, 0.0, 0.0, 1.0);
         } else {
           if (alpha < 0.003) discard;
@@ -780,6 +1069,15 @@ class KitchenScene {
     this.picking = gl.getUniformLocation(program, "picking");
     this.hoverUniform = gl.getUniformLocation(program, "hovered");
     this.landingUniform = gl.getUniformLocation(program, "landing[0]");
+    this.chefUniform = gl.getUniformLocation(program, "chefPosition");
+    this.chefFacingUniform = gl.getUniformLocation(program, "chefFacing");
+    this.guestUniform = gl.getUniformLocation(program, "guestPosition");
+    this.guestFacingUniform = gl.getUniformLocation(program, "guestFacing");
+    this.guestSwingUniform = gl.getUniformLocation(program, "guestSwing");
+    this.doorUniform = gl.getUniformLocation(program, "doorOpen");
+    this.carryUniform = gl.getUniformLocation(program, "carrying");
+    this.chefRigUniform = gl.getUniformLocation(program, "chefRig[0]");
+    this.chefBodyOffsetUniform = gl.getUniformLocation(program, "chefBodyOffset");
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -804,7 +1102,7 @@ class KitchenScene {
     const { width, height } = canvas.getBoundingClientRect();
     if (width === 0 || height === 0) return;
     const ratio = width / height;
-    const halfHeight = Math.max(4.13, 6.56 / ratio);
+    const halfHeight = Math.max(7.12, 9.05 / ratio);
     this.scale = [1 / (halfHeight * ratio), 1 / halfHeight];
 
     for (const marker of [...this.markers, ...this.steam]) {
@@ -831,6 +1129,8 @@ class KitchenScene {
     const key = JSON.stringify(state);
     if (key === this.stateKey) return;
     this.stateKey = key;
+    this.carrying = state.carrying;
+    this.chefBodyOffset = chefPose(this.chefTravel, this.chefWalkWeight, this.chefTransforms, this.carrying);
     this.steam[0].hidden = !state.noodleCooking || state.served || !this.gl;
     this.steam[1].hidden = state.pork !== "cooking" || state.served || !this.gl;
     if (!this.gl) return;
@@ -847,6 +1147,77 @@ class KitchenScene {
     this.draw(false);
   }
 
+  moveGuest(position, facing, walking = false) {
+    const distance = Math.hypot(position.x - this.guest.x, position.z - this.guest.z);
+    this.guestTravel = (this.guestTravel + distance) % CHEF_STRIDE;
+    this.guestSwing = walking && !this.reducedMotion.matches ? Math.sin(this.guestTravel / CHEF_STRIDE * Math.PI * 2) : 0;
+    this.guest = position;
+    this.guestFacing = facing;
+    this.drawScene();
+  }
+
+  swingDoor(open) {
+    if (this.doorFrame !== null) cancelAnimationFrame(this.doorFrame);
+    const from = this.doorOpen;
+    const to = Number(open);
+    if (this.reducedMotion.matches) {
+      this.doorFrame = null;
+      this.doorOpen = to;
+      this.drawScene();
+      return;
+    }
+    const start = document.timeline.currentTime ?? 0;
+    const swing = (time) => {
+      const progress = Math.min(1, (time - start) / 360);
+      this.doorOpen = from + (to - from) * (1 - (1 - progress) ** 2);
+      this.drawScene();
+      this.doorFrame = progress < 1 ? requestAnimationFrame(swing) : null;
+    };
+    this.doorFrame = requestAnimationFrame(swing);
+  }
+
+  moveChef(position, facing) {
+    const previous = this.chef;
+    this.chef = position;
+    this.chefFacing = facing;
+    if (this.chefSettleFrame !== null) {
+      cancelAnimationFrame(this.chefSettleFrame);
+      this.chefSettleFrame = null;
+    }
+    const traveled = previous ? Math.hypot(position.x - previous.x, position.z - previous.z) : 0;
+    if (this.reducedMotion.matches) {
+      this.chefWalkWeight = 0;
+    } else {
+      this.chefTravel = (this.chefTravel + traveled) % CHEF_STRIDE;
+      this.chefWalkWeight = Math.min(1, this.chefWalkWeight + traveled / .22);
+    }
+    this.chefBodyOffset = chefPose(this.chefTravel, this.chefWalkWeight, this.chefTransforms, this.carrying);
+    this.updateHover(this.hovered);
+    this.drawScene();
+  }
+
+  stopChef() {
+    if (!this.chefWalkWeight || this.chefSettleFrame !== null) return;
+    const start = document.timeline.currentTime ?? 0;
+    const weight = this.chefWalkWeight;
+    const settle = (time) => {
+      const remaining = this.reducedMotion.matches ? 0 : Math.max(0, 1 - (time - start) / CHEF_SETTLE_MS);
+      this.chefWalkWeight = weight * remaining ** 2;
+      this.chefBodyOffset = chefPose(this.chefTravel, this.chefWalkWeight, this.chefTransforms, this.carrying);
+      this.drawScene();
+      this.chefSettleFrame = remaining ? requestAnimationFrame(settle) : null;
+    };
+    this.chefSettleFrame = requestAnimationFrame(settle);
+  }
+
+  setNearby(object) {
+    if (object === this.nearby) return;
+    this.nearby = object;
+    for (const marker of this.markers) {
+      marker.classList.toggle("is-nearby", marker.dataset.anchor === object);
+    }
+  }
+
   draw(pick = false) {
     if (!this.vertexCount) return;
     const gl = this.gl;
@@ -859,6 +1230,15 @@ class KitchenScene {
     const highlighted = this.hovered || this.active;
     gl.uniform1f(this.hoverUniform, highlighted === "bowl" ? 0 : KITCHEN_OBJECTS.indexOf(highlighted) + 1);
     gl.uniform1fv(this.landingUniform, this.landingOffset);
+    gl.uniform2f(this.chefUniform, this.chef.x, this.chef.z);
+    gl.uniform2fv(this.chefFacingUniform, this.chefFacing);
+    gl.uniform2f(this.guestUniform, this.guest.x, this.guest.z);
+    gl.uniform2fv(this.guestFacingUniform, this.guestFacing);
+    gl.uniform1f(this.guestSwingUniform, this.guestSwing);
+    gl.uniform1f(this.doorUniform, this.doorOpen);
+    gl.uniform1i(this.carryUniform, Number(this.carrying));
+    gl.uniform4fv(this.chefRigUniform, this.chefTransforms);
+    gl.uniform1f(this.chefBodyOffsetUniform, this.chefBodyOffset);
     gl.drawArrays(gl.TRIANGLES, 0, this.vertexCount);
   }
 
