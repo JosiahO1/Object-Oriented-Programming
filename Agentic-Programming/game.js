@@ -51,7 +51,7 @@ class Player extends Character {
     super(name, outfit);
     this.order = null;
     this.position = { x: 0, z: -.52 };
-    this.facing = [0, 1];
+    this.facing = [0, -1];
   }
 
   takeOrder(customer) {
@@ -190,11 +190,16 @@ let timerFrame = null;
 
 const byId = (id) => document.getElementById(id);
 const display = {
+  noodleClock: byId("noodle-clock"),
+  porkClock: byId("pork-clock"),
   noodleTime: byId("noodle-time"),
   noodleStatus: byId("noodle-status"),
   porkTime: byId("pork-time"),
   porkStatus: byId("pork-status"),
   feedback: byId("customer-feedback"),
+  speech: byId("guest-speech"),
+  speechText: byId("guest-speech-text"),
+  announcement: byId("guest-announcement"),
   bowl: byId("bowl-contents"),
   interaction: byId("station-interaction"),
 };
@@ -299,8 +304,8 @@ function moveChef(time) {
   previousMovementTime = time;
   const right = Number(heldKeys.has("d")) - Number(heldKeys.has("a"));
   const up = Number(heldKeys.has("w")) - Number(heldKeys.has("s"));
-  const x = cameraRight[0] * right + cameraGroundUp[0] * up;
-  const z = cameraRight[2] * right + cameraGroundUp[2] * up;
+  const x = scene.cameraRight[0] * right + scene.cameraForward[0] * up;
+  const z = scene.cameraRight[2] * right + scene.cameraForward[2] * up;
   const previousFacing = player.facing;
   const moved = player.move(x, z, seconds);
   if (moved || player.facing !== previousFacing) {
@@ -327,6 +332,12 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     heldKeys.add(key);
     if (movementFrame === null) movementFrame = requestAnimationFrame(moveChef);
+  } else if (key.startsWith("arrow")) {
+    event.preventDefault();
+    scene.rotateCamera(
+      (Number(key === "arrowright") - Number(key === "arrowleft")) * .11,
+      (Number(key === "arrowdown") - Number(key === "arrowup")) * .09
+    );
   } else if (key === "e" && !event.repeat) {
     const station = nearbyStation();
     if (station) {
@@ -347,6 +358,53 @@ document.addEventListener("visibilitychange", () => {
 function showFeedback(message, result = "") {
   setText(display.feedback, message);
   display.feedback.dataset.result = result;
+}
+
+let speechFrame = null;
+let speechTimeout = null;
+
+function clearSpeech() {
+  if (speechFrame !== null) cancelAnimationFrame(speechFrame);
+  if (speechTimeout !== null) clearTimeout(speechTimeout);
+  speechFrame = null;
+  speechTimeout = null;
+  display.speech.hidden = true;
+  display.speech.classList.remove("is-typing");
+  setText(display.announcement, "");
+}
+
+function speakOrder(order) {
+  clearSpeech();
+  const ingredients = [...order.meats, ...order.vegetables, ...order.toppings].map((item) => item.toLowerCase());
+  const extras = new Intl.ListFormat("en").format(ingredients);
+  const message = `I’d like ${order.soupBase.toLowerCase()} ramen${extras ? ` with ${extras}` : ""}, please.`;
+  display.speech.hidden = false;
+  setText(display.announcement, `${customer.name} says, ${message}`);
+  scene.revealGuestSpeech();
+  const hold = () => {
+    display.speech.classList.remove("is-typing");
+    speechTimeout = setTimeout(clearSpeech, 4300);
+  };
+  if (scene.reducedMotion.matches) {
+    setText(display.speechText, message);
+    hold();
+    return;
+  }
+
+  const letters = Array.from(message);
+  const start = document.timeline.currentTime ?? 0;
+  display.speech.classList.add("is-typing");
+  setText(display.speechText, letters[0]);
+  const type = (time) => {
+    const count = Math.max(1, Math.floor((time - start) / 32) + 1);
+    setText(display.speechText, letters.slice(0, count).join(""));
+    if (count < letters.length) speechFrame = requestAnimationFrame(type);
+    else {
+      speechFrame = null;
+      hold();
+    }
+  };
+  speechFrame = requestAnimationFrame(type);
 }
 
 function walkGuest(route, arrived) {
@@ -404,6 +462,7 @@ function seatGuest(index) {
 }
 
 function admitNextGuest() {
+  clearSpeech();
   const table = DINING_TABLES[guestTable];
   guestPhase = "leaving";
   scene.swingDoor(true);
@@ -434,6 +493,8 @@ function porkElapsed(now) {
 
 function updateTimers(now = performance.now()) {
   const cookingNoodles = prep.noodleStart !== null;
+  display.noodleClock.hidden = !player.order || roundComplete || bowl.noodles !== null;
+  display.porkClock.hidden = !player.order || roundComplete || bowl.meats.length > 0;
   const noodleElapsed = cookingNoodles ? now - prep.noodleStart : prep.noodleElapsed;
   const pastNoodleLimit = noodleElapsed > NOODLE_MAX_MS;
   const noodleTime = formatTimer(noodleElapsed);
@@ -602,8 +663,9 @@ function takeGuestOrder() {
   player.takeOrder(customer);
   const order = player.order;
   showOrder(order);
-  showFeedback(`I'd like the ${order.soupBase.toLowerCase()} ramen, please.`);
+  showFeedback("Prepare the ramen and bring it to the table.");
   render();
+  speakOrder(order);
 }
 
 controls.noodles.addEventListener("click", () => {

@@ -38,6 +38,8 @@ const KITCHEN_ANCHORS = {
   )),
   noodleSteam: [PREP_STATION_X.noodle, 2.12, PREP_STATION_Z],
   porkSteam: [PREP_STATION_X.pork + .18, 1.73, PREP_STATION_Z],
+  noodleClock: [PREP_STATION_X.noodle, 2.52, PREP_STATION_Z],
+  porkClock: [PREP_STATION_X.pork, 2.18, PREP_STATION_Z],
 };
 
 const LANDING_INGREDIENTS = ["broth", "noodles", "pork", "onion", "sesame"];
@@ -60,11 +62,12 @@ const unit = (vector) => {
   return length === 0 ? vector : vector.map((value) => value / length);
 };
 
-const cameraTarget = [0, 1.71, -2.67];
-const cameraBack = unit([0.24, 0.69, 0.93]);
-const cameraRight = unit(cross([0, 1, 0], cameraBack));
-const cameraUp = cross(cameraBack, cameraRight);
-const cameraGroundUp = unit([cameraUp[0], 0, cameraUp[2]]);
+const CAMERA_NEAR = .055;
+const CAMERA_FAR = 46;
+const CAMERA_FOV = Math.PI * 62 / 180;
+const CAMERA_FOLLOW_DISTANCE = 5.2;
+const CAMERA_SHOULDER = 1.55;
+const CEILING_HEIGHT = 3.76;
 const keyLight = unit([-0.72, 1, 0.69]);
 const lanternPositions = [[-3.55, 3.38, -7.38], [2.72, 3.38, -7.38]];
 
@@ -357,6 +360,46 @@ function buildEntryGarden(mesh) {
   }
 }
 
+function buildInteriorShell(mesh) {
+  const width = ROOM.right - ROOM.left;
+  const depth = ROOM.front - ROOM.back;
+  const center = (ROOM.back + ROOM.front) / 2;
+  const right = ROOM.right;
+  const walnut = 0x806357;
+  const plaster = 0xf1e6d3;
+  const teal = 0x629b8e;
+
+  mesh.box(0, CEILING_HEIGHT + .08, center, width + .30, .16, depth + .30, 0xf6ecdc);
+  for (const z of [-7, -3.6, -.20, 3.2]) {
+    mesh.box(0, CEILING_HEIGHT - .027, z, width, .115, .17, walnut);
+  }
+
+  mesh.box(0, CEILING_HEIGHT / 2, ROOM.front + .09, width + .16, CEILING_HEIGHT, .18, plaster);
+  mesh.box(0, .63, ROOM.front - .014, width, 1.26, .06, teal);
+  mesh.box(0, 1.29, ROOM.front - .041, width, .08, .09, walnut);
+  for (const x of [-4.18, 0, 4.18]) {
+    mesh.box(x, 2.25, ROOM.front - .036, 1.62, 1.08, .075, walnut);
+    mesh.box(x, 2.25, ROOM.front - .084, 1.44, .90, .038, 0xf9e6bc);
+    for (const y of [2.03, 2.25, 2.47]) {
+      mesh.box(x, y, ROOM.front - .108, 1.08, .039, .018, 0xb98260);
+    }
+  }
+
+  mesh.box(ROOM.left - .08, CEILING_HEIGHT / 2, 1.12, .16, CEILING_HEIGHT, 7.06, plaster);
+  mesh.box(ROOM.left + .018, .59, 1.13, .07, 1.18, 7.02, teal);
+  mesh.box(ROOM.left - .04, 3.46, -5.68, .16, .61, 6.64, plaster);
+
+  mesh.box(right + .08, .48, center, .16, .96, depth, 0xca9a81);
+  mesh.box(right + .08, 3.52, center, .16, .48, depth, plaster);
+  const windowDepth = depth / 6;
+  for (let bay = 0; bay < 6; bay++) {
+    const z = ROOM.back + (bay + .5) * windowDepth;
+    mesh.box(right + .04, 2.11, z, .045, 2.30, windowDepth - .08, 0xbce3da, "", .38);
+    for (const y of [.99, 2.07, 3.26]) mesh.box(right, y, z, .13, .068, windowDepth, walnut);
+    mesh.box(right, 2.12, z + windowDepth / 2, .15, 2.33, .08, walnut);
+  }
+}
+
 function buildRoom(mesh) {
   const box = mesh.box.bind(mesh);
   const cylinder = mesh.cylinder.bind(mesh);
@@ -376,6 +419,7 @@ function buildRoom(mesh) {
 
   buildEntryGarden(mesh);
   buildDiningWall(mesh);
+  buildInteriorShell(mesh);
   box(ROOM.left - .08, .47, -5.68, .16, .94, 6.64, 0xca9a81);
   box(ROOM.left - .02, 3.17, -5.68, .22, .16, 6.65, 0x806357);
   for (const z of [-7.94, -5.73, -3.51]) {
@@ -383,14 +427,6 @@ function buildRoom(mesh) {
     box(ROOM.left + .026, 1.01, z, .15, .075, 2.17, 0xe2c097);
     box(ROOM.left + .023, 2.03, z, .11, .065, 2.21, 0x806357);
     box(ROOM.left + .021, 2.03, z + 1.09, .13, 2.24, .088, 0x806357);
-  }
-  // The near walls are cut away so the chef and every station stay visible.
-  box(ROOM.left - .04, .17, 1.16, .14, .34, 6.98, 0x73a79b);
-  box(ROOM.right + .04, .17, middle, .14, .34, depth, 0x73a79b);
-  box(0, .13, ROOM.front + .032, width, .26, .11, 0x73a79b);
-  for (const x of [ROOM.left, ROOM.right]) {
-    box(x, .43, ROOM.front, .23, .86, .23, 0x509386);
-    box(x, .86, ROOM.front, .25, .085, .25, 0xeaca99);
   }
 
   for (const table of DINING_TABLES) buildDiningTable(mesh, table);
@@ -497,7 +533,7 @@ function buildChef(mesh) {
   mesh.cylinder(0, 1.64, 0, .232, .115, 0xf9e7c5, id, 16, .84);
   mesh.cylinder(0, 1.655, 0, .235, .041, apron, id, 16, .84);
   mesh.ellipsoid(0, 1.78, 0, .26, .153, .224, shirt, id);
-  // Keep the chef's face visible behind the cookware from the fixed camera.
+  // Keep the chef's face visible above the cookware.
   for (let y = firstVertex + 1; y < mesh.vertices.length; y += VERTEX_SIZE) {
     mesh.vertices[y] *= CHEF_HEIGHT_SCALE;
   }
@@ -904,10 +940,18 @@ class KitchenScene {
     this.nearby = "";
     this.chef = null;
     this.chefFacing = [0, 1];
+    this.cameraYaw = 0;
+    this.cameraPitch = .47;
+    this.cameraForward = [0, 0, -1];
+    this.cameraRight = [1, 0, 0];
+    this.lookDrag = null;
+    this.suppressClick = false;
     this.guest = { x: ENTRANCE.x, z: ENTRANCE.outsideZ };
     this.guestFacing = [0, 1];
     this.guestTravel = 0;
     this.guestSwing = 0;
+    this.guestSeated = false;
+    this.guestSpeech = canvas.parentElement.querySelector("#guest-speech");
     this.doorOpen = 0;
     this.doorFrame = null;
     this.carrying = false;
@@ -919,6 +963,7 @@ class KitchenScene {
     this.stateKey = "";
     this.pixel = new Uint8Array(4);
     this.steam = canvas.parentElement.querySelectorAll(".steam");
+    this.stationLabels = [...markers, ...canvas.parentElement.querySelectorAll("[data-anchor]")];
     this.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     this.landingStart = LANDING_INGREDIENTS.map(() => null);
     this.landingOffset = new Float32Array(LANDING_INGREDIENTS.length);
@@ -930,11 +975,30 @@ class KitchenScene {
     this.gl = canvas.getContext("webgl", { alpha: true, antialias: true });
     if (this.gl) {
       this.setupGraphics();
-      canvas.addEventListener("pointermove", (event) => {
-        if (event.pointerType !== "touch") this.updateHover(this.objectAt(event));
+      canvas.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || this.lookDrag) return;
+        this.suppressClick = false;
+        this.lookDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
       });
+      canvas.addEventListener("pointermove", (event) => this.handleLookDrag(event));
       canvas.addEventListener("pointerleave", () => this.updateHover(""));
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        canvas.addEventListener(type, (event) => {
+          if (this.lookDrag?.id !== event.pointerId) return;
+          this.suppressClick = this.lookDrag.active;
+          this.lookDrag = null;
+          canvas.classList.remove("is-looking");
+        });
+      }
+      // Up can land outside the canvas when a press never turned into a drag.
+      window.addEventListener("pointerup", (event) => {
+        if (this.lookDrag?.id === event.pointerId) this.lookDrag = null;
+      });
       canvas.addEventListener("click", (event) => {
+        if (this.suppressClick) {
+          this.suppressClick = false;
+          return;
+        }
         this.controlFor(this.objectAt(event))?.click();
       });
     } else {
@@ -1019,8 +1083,10 @@ class KitchenScene {
           point.xz = vec2(position.x * chefFacing.y + position.z * chefFacing.x,
                           position.z * chefFacing.y - position.x * chefFacing.x) + chefPosition - target.xz;
         }
+        float depth = -dot(point, back);
         gl_Position = vec4(dot(point, right) * viewScale.x, dot(point, up) * viewScale.y,
-                           -dot(point, back) / 20.0, 1.0);
+                           depth * ${(CAMERA_FAR + CAMERA_NEAR) / (CAMERA_FAR - CAMERA_NEAR)}
+                             - ${2 * CAMERA_FAR * CAMERA_NEAR / (CAMERA_FAR - CAMERA_NEAR)}, depth);
         color = paint;
         pick = objectId;
         alpha = opacity;
@@ -1061,10 +1127,10 @@ class KitchenScene {
       gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, VERTEX_SIZE * 4, offset * 4);
       gl.enableVertexAttribArray(attribute);
     }
-    gl.uniform3fv(gl.getUniformLocation(program, "target"), cameraTarget);
-    gl.uniform3fv(gl.getUniformLocation(program, "right"), cameraRight);
-    gl.uniform3fv(gl.getUniformLocation(program, "up"), cameraUp);
-    gl.uniform3fv(gl.getUniformLocation(program, "back"), cameraBack);
+    this.cameraEyeUniform = gl.getUniformLocation(program, "target");
+    this.cameraRightUniform = gl.getUniformLocation(program, "right");
+    this.cameraUpUniform = gl.getUniformLocation(program, "up");
+    this.cameraBackUniform = gl.getUniformLocation(program, "back");
     this.viewScale = gl.getUniformLocation(program, "viewScale");
     this.picking = gl.getUniformLocation(program, "picking");
     this.hoverUniform = gl.getUniformLocation(program, "hovered");
@@ -1101,15 +1167,9 @@ class KitchenScene {
     const { canvas, gl } = this;
     const { width, height } = canvas.getBoundingClientRect();
     if (width === 0 || height === 0) return;
-    const ratio = width / height;
-    const halfHeight = Math.max(7.12, 9.05 / ratio);
-    this.scale = [1 / (halfHeight * ratio), 1 / halfHeight];
-
-    for (const marker of [...this.markers, ...this.steam]) {
-      const point = subtract(KITCHEN_ANCHORS[marker.dataset.anchor], cameraTarget);
-      marker.style.setProperty("--marker-x", `${50 + dot(point, cameraRight) * this.scale[0] * 50}%`);
-      marker.style.setProperty("--marker-y", `${height * (.5 - dot(point, cameraUp) * this.scale[1] / 2)}px`);
-    }
+    const zoom = 1 / Math.tan(CAMERA_FOV / 2);
+    this.scale = [zoom * height / width, zoom];
+    this.updateCamera();
     if (!gl) return;
 
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -1124,12 +1184,99 @@ class KitchenScene {
     this.drawScene();
   }
 
+  rotateCamera(yaw, pitch) {
+    this.cameraYaw = (this.cameraYaw + yaw) % (2 * Math.PI);
+    this.cameraPitch = Math.min(1.10, Math.max(.14, this.cameraPitch + pitch));
+    this.updateCamera();
+    this.drawScene();
+  }
+
+  handleLookDrag(event) {
+    const drag = this.lookDrag;
+    if (!drag || drag.id !== event.pointerId) {
+      if (event.pointerType !== "touch") this.updateHover(this.objectAt(event));
+      return;
+    }
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.active) {
+      if (Math.hypot(dx, dy) < 4) return;
+      drag.active = true;
+      this.canvas.setPointerCapture(event.pointerId);
+      this.canvas.classList.add("is-looking");
+      this.updateHover("");
+    }
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    this.rotateCamera(dx * .006, dy * .005);
+  }
+
+  updateCamera() {
+    const { x, z } = this.chef ?? { x: 0, z: -.52 };
+    const yaw = this.cameraYaw;
+    const pitch = this.cameraPitch;
+    this.cameraForward = [Math.sin(yaw), 0, -Math.cos(yaw)];
+    const [forwardX, , forwardZ] = this.cameraForward;
+    const look = [forwardX * Math.cos(pitch), -Math.sin(pitch), forwardZ * Math.cos(pitch)];
+    const offsetX = -look[0], offsetZ = -look[2];
+    const remainingX = offsetX < 0 ? ROOM.left + .09 - x : ROOM.right - .09 - x;
+    const remainingZ = offsetZ < 0 ? ROOM.back + .09 - z : ROOM.front - .09 - z;
+    const distance = Math.min(CAMERA_FOLLOW_DISTANCE,
+      offsetX ? remainingX / offsetX : Infinity,
+      offsetZ ? remainingZ / offsetZ : Infinity);
+    // Raise the camera as its follow distance shortens near a wall.
+    this.cameraEye = [x + offsetX * distance,
+      Math.min(CEILING_HEIGHT - .20, CAMERA_SHOULDER - look[1] * distance + (CAMERA_FOLLOW_DISTANCE - distance) * .25),
+      z + offsetZ * distance];
+    const target = [x + forwardX * .7, CAMERA_SHOULDER, z + forwardZ * .7];
+    this.cameraBack = unit(subtract(this.cameraEye, target));
+    this.cameraRight = unit(cross([0, 1, 0], this.cameraBack));
+    this.cameraUp = cross(this.cameraBack, this.cameraRight);
+
+    for (const marker of this.stationLabels) this.placeLabel(marker, KITCHEN_ANCHORS[marker.dataset.anchor]);
+    this.positionGuestSpeech();
+  }
+
+  positionGuestSpeech() {
+    if (!this.guestSpeech.hidden) {
+      this.placeLabel(this.guestSpeech, [this.guest.x, this.guestSeated ? 2.55 : 2.94, this.guest.z]);
+    }
+  }
+
+  revealGuestSpeech() {
+    this.positionGuestSpeech();
+    if (this.chef && this.guestSpeech.classList.contains("is-offscreen")) {
+      const yaw = Math.atan2(this.guest.x - this.chef.x, this.chef.z - this.guest.z);
+      this.rotateCamera(yaw - this.cameraYaw, .47 - this.cameraPitch);
+    }
+  }
+
+  placeLabel(element, world) {
+    const position = this.project(world);
+    element.classList.toggle("is-offscreen", !position || Math.abs(position.x) > .94 || Math.abs(position.y) > .91);
+    if (!position) return;
+    element.style.setProperty("--marker-x", `${50 + position.x * 50}%`);
+    element.style.setProperty("--marker-y", `${50 - position.y * 50}%`);
+  }
+
+  project(world) {
+    if (!this.scale) return null;
+    const point = subtract(world, this.cameraEye);
+    const depth = -dot(point, this.cameraBack);
+    if (depth <= CAMERA_NEAR) return null;
+    return {
+      x: dot(point, this.cameraRight) * this.scale[0] / depth,
+      y: dot(point, this.cameraUp) * this.scale[1] / depth,
+    };
+  }
+
   update(state) {
     this.updateHover(this.hovered);
     const key = JSON.stringify(state);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.carrying = state.carrying;
+    this.guestSeated = state.guestSeated;
+    this.positionGuestSpeech();
     this.chefBodyOffset = chefPose(this.chefTravel, this.chefWalkWeight, this.chefTransforms, this.carrying);
     this.steam[0].hidden = !state.noodleCooking || state.served || !this.gl;
     this.steam[1].hidden = state.pork !== "cooking" || state.served || !this.gl;
@@ -1153,6 +1300,7 @@ class KitchenScene {
     this.guestSwing = walking && !this.reducedMotion.matches ? Math.sin(this.guestTravel / CHEF_STRIDE * Math.PI * 2) : 0;
     this.guest = position;
     this.guestFacing = facing;
+    this.positionGuestSpeech();
     this.drawScene();
   }
 
@@ -1192,6 +1340,7 @@ class KitchenScene {
       this.chefWalkWeight = Math.min(1, this.chefWalkWeight + traveled / .22);
     }
     this.chefBodyOffset = chefPose(this.chefTravel, this.chefWalkWeight, this.chefTransforms, this.carrying);
+    this.updateCamera();
     this.updateHover(this.hovered);
     this.drawScene();
   }
@@ -1227,6 +1376,10 @@ class KitchenScene {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform1i(this.picking, Number(pick));
+    gl.uniform3fv(this.cameraEyeUniform, this.cameraEye);
+    gl.uniform3fv(this.cameraRightUniform, this.cameraRight);
+    gl.uniform3fv(this.cameraUpUniform, this.cameraUp);
+    gl.uniform3fv(this.cameraBackUniform, this.cameraBack);
     const highlighted = this.hovered || this.active;
     gl.uniform1f(this.hoverUniform, highlighted === "bowl" ? 0 : KITCHEN_OBJECTS.indexOf(highlighted) + 1);
     gl.uniform1fv(this.landingUniform, this.landingOffset);

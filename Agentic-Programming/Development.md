@@ -9,10 +9,10 @@ Ramen Serve Up is a restaurant game inspired by the Papa's restaurant games on C
 The player and NPC customers share a base class called `Character`. Every character has a name and an outfit. The player can customize their outfit, and each NPC has a preset outfit and a ramen order. 
 
 ### WASD Movement and Station Interaction
-- Show one playable chef and one NPC customer, Mei. The chef starts
-  behind the prep counter, and Mei waits at the customer counter.
-- Use W, A, S, and D to move the chef relative to the fixed camera, with the chef facing the 
-  direction of travel, taking alternating steps, swinging its arms, and settling into a standing pose when movement stops.
+- The chef starts behind the prep counter. Mei waits outside the restaurant. Open the 
+  entrance, choose a table for her, and walk up to her seat to take her order.
+- Use W, A, S, and D to move relative to the third-person camera. The camera follows the      
+  chef, and the player can look around by dragging or pressing the arrow keys. The chef faces the direction of movement, swings their arms and legs while walking, and settles into a standing pose when they stop.
 - When the chef is close enough to a station, show its available
   action, such as "E — Start noodles" or "E — Chop green onion."
   If two stations are in reach, show the nearest one.
@@ -49,9 +49,15 @@ The player and NPC customers share a base class called `Character`. Every charac
 ### 3D Kitchen
 Ramen Serve Up is a 3D browser game. The first milestone takes place in one 3D ramen kitchen with a stove, cutting board, plating counter, and NPC customer. The bowl, ingredients, and customer appear as 3D objects in the scene.
 
-The camera stays at a fixed angle so the player can see all the stations. The player clicks stations and ingredients to interact with them. The order ticket, cooking timers, and customer feedback can appear as on-screen text.
+The game takes place in a 3D restaurant with walls, windows, an interactive entrance, and dining tables with seats. Customers walk inside and sit at the table the player selects. The chef takes the order at the table, prepares the ramen at the kitchen stations, picks up the bowl, and carries it back to the customer. Press E or click to interact when the chef is close enough.
 
 Use simple 3D shapes for the first milestone. The player must be able to prepare, plate, and serve the first order from the 3D kitchen before we add detailed models or animations.
+
+### In-Game Orders and Cooking HUD
+- When the chef takes an order, the customer’s dialogue types out in a speech bubble above their head. If reduced motion is enabled, the full line appears immediately.
+- Show the active order and step-by-step recipe in the top-left corner of the game view.
+- Show each cooking timer and its readiness status above the corresponding station. Timers keep running when the chef walks away. The chef must return to lift the noodles or collect the pork.
+- If a customer rejects a bowl, clear the bowl and reset preparation so the chef can retry the same order. When the customer accepts the bowl, complete the round and allow the next guest to enter.
 
 ### Gameplay
 1. Take an order from an NPC customer.
