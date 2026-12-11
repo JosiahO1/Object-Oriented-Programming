@@ -27,6 +27,10 @@ The Tester ran **headless Chrome 158.0.8127.108** at **1440 × 1050** with softw
 
 ### My Review
 
+- **Design direction.** I liked the moving camera and asked to keep third person only, with the camera following the chef and the player able to look around.
+- **Changes I requested.** Keep labels inside the game view, have Mei’s order type out above her head, put the active order and recipe in the top-left, and place each cooking timer above its station. The chef still takes the order and delivers the bowl at the customer’s table.
+- **Initial review.** I responded positively to the update and asked the Evaluator to review the code and the Tester to verify the game in a browser. The first desktop run passed 58 checks.
+
 ## Follow-up review and browser retest
 
 ### Evaluator
@@ -51,6 +55,9 @@ The Tester reran the game independently in **headless Chrome 158.0.8127.108** wi
 
 ### My Review
 
+- I requested another source review and browser run as I updated the brief. The workspace still showed the earlier wording during that run, so the Evaluator checked the proposed wording from chat as well.
+- The desktop run passed. The narrow-window test confirmed the clipping found by the Evaluator. The Evaluator also flagged the chef’s facing during a counter slide. Both findings were carried into the next retest.
+
 ## Retest against the saved Development.md
 
 The saved brief now describes the third-person follow camera, restaurant table service, and in-game order HUD. That resolves the earlier documentation discrepancy. The chef’s direction during a counter slide still differs from the saved movement rule. [Movement](Development.md#L11) · [Restaurant](Development.md#L49) · [Order HUD](Development.md#L56)
@@ -66,3 +73,8 @@ Testing used headless Chrome 158.0.8127.108 with software WebGL. The desktop run
 | Move diagonally into the prep counter | The chef stops at the counter boundary and faces the direction of any slide along it. | The counter blocked forward travel. A direct check of the player movement method in Chrome moved the chef 0.101 world units sideways while the model kept a diagonal facing. [Player movement](game.js#L65) | Fail |
 
 ### My Review
+
+- **Changes I made.** I saved the revised `Development.md` with the third-person WASD controls, restaurant entry and table service, and the in-game order, dialogue, and timer requirements. I asked for another verification against the saved file. The retest confirmed that the earlier documentation discrepancy was resolved. [Movement](Development.md#L11) · [Restaurant](Development.md#L49) · [Order HUD](Development.md#L56)
+- **Verified before committing.** The desktop run passed all 58 checks. Reduced-motion dialogue appeared immediately, both timers kept running while the chef was away, and Mei accepted the successful retry after rejecting an empty bowl.
+- **Milestone recorded.** I proceeded with commit `ca030eb`, which includes the camera, dialogue, recipe panel, station timers, and updated development brief.
+- **Open findings.** At 390 px wide, Mei’s bubble can cut off the beginning of the order. The counter blocks the chef, but the chef can face diagonally during a sideways slide. Both findings reproduced on the final retest and remain open.
