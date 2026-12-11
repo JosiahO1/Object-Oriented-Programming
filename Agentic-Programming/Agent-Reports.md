@@ -164,8 +164,6 @@ The Tester ran **headless Chrome with software WebGL**. The walk-away test used 
 
 ## Third-person camera and in-game order HUD
 
-Earlier milestone reports are in [Agent-Reports.md](Agent-Reports.md).
-
 ### Evaluator
 
 - **P3 — Mei’s dialogue can be clipped near the edge of the game view.** At a 370 px scene width, stand 0.50 world units left of table 1’s approach point, turn to a yaw of −2.64 radians and pitch of 0.14 radians, and press **E** to take the order. The Evaluator ran the game’s projection math in JavaScriptCore and found that the anchor was about 19.5 px from the left edge. The visibility check accepts the anchor, but the centered bubble can extend past the scene boundary and lose text. [Projection check](kitchen.js#L1245) · [Scene clipping](styles.css#L60) · [Bubble positioning](styles.css#L76)
